@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="NoteIt">
+    <title>NoteIt</title>
+    <defs>
+        <linearGradient id="noteit-page" x1="4" y1="2" x2="26" y2="31" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#46443f"/>
+            <stop offset="1" stop-color="#1c1b19"/>
+        </linearGradient>
+        <linearGradient id="noteit-check" x1="9" y1="22" x2="25" y2="11" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#ffffff"/>
+            <stop offset=".55" stop-color="#ffffff"/>
+            <stop offset="1" stop-color="#8cc4ff"/>
+        </linearGradient>
+    </defs>
+    <!-- the page, with its top-right corner folded -->
+    <path d="M8 1h14l9 9v14a7 7 0 0 1-7 7H8a7 7 0 0 1-7-7V8a7 7 0 0 1 7-7z" fill="url(#noteit-page)"/>
+    <path d="M22 1v5.5a3.5 3.5 0 0 0 3.5 3.5H31z" fill="#e9e5dc"/>
+    <!-- an N whose last two strokes are a check mark: notes + to-dos -->
+    <path d="M8.75 23V10.25l8.5 11.25 7-10" fill="none" stroke="url(#noteit-check)" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
