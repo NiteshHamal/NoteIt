@@ -1,125 +1,329 @@
+/**
+ * Calendar: month and week views over the /calendar API (recurring events already expanded on the server).
+ * Clashes (from ConflictService) are flagged on the events and listed in a banner.
+ * Events are created and edited in a dialog. A URL hash like #2026-12-04 opens that date.
+ */
 (function () {
     'use strict';
 
-    const { api, qs, esc, pad, dayKey, toLocalInput, fromLocalInput, fmtTime, fmtDay, toast } = NoteIt;
+    const { api, qs, esc, dayKey, toLocalInput, fromLocalInput, fmtTime, fmtDay, colorFor, toast } = NoteIt;
     const $ = (id) => document.getElementById(id);
 
-    const MAX_CHIPS_PER_DAY = 3;
+    const MAX_PER_DAY = 3;
+    const HOUR_PX = 48;
+    const VIEW_KEY = 'noteit.calView';
+    const UNITS = { daily: 'day(s)', weekly: 'week(s)', monthly: 'month(s)' };
 
-    let viewMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+    let view = localStorage.getItem(VIEW_KEY) === 'week' ? 'week' : 'month';
+    let focus = startOfDay(new Date());     // the date the view is built around
+    let highlight = null;                   // a day key to highlight (from the URL hash)
+    let data = { events: [], todos: [], conflicts: [] };
+    let clashKeys = new Set();
     let editingId = null;
 
-    // ---- month grid --------------------------------------------------------
+    // ---------------------------------------------------------------------------------------------
+    // dates
+    // ---------------------------------------------------------------------------------------------
 
-    /** First cell of the grid: the Monday on or before the 1st of the month. */
-    function gridStart(month) {
-        const start = new Date(month.getFullYear(), month.getMonth(), 1);
-        const offset = (start.getDay() + 6) % 7; // Monday = 0
-        start.setDate(start.getDate() - offset);
-        return start;
+    function startOfDay(date) {
+        return new Date(date.getFullYear(), date.getMonth(), date.getDate());
     }
 
-    function groupByDay(calendar) {
-        const days = {};
-        const bucket = (key) => (days[key] = days[key] || { events: [], todos: [] });
-
-        calendar.events.forEach((occurrence) => bucket(dayKey(new Date(occurrence.start))).events.push(occurrence));
-        calendar.todos.forEach((todo) => bucket(dayKey(new Date(todo.due_at))).todos.push(todo));
-
-        return days;
+    function addDays(date, days) {
+        return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
     }
 
-    function renderGrid(calendar) {
-        const days = groupByDay(calendar);
-        const start = gridStart(viewMonth);
-        const todayKey = dayKey(new Date());
-        const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    /** Monday on or before the date. */
+    function weekStart(date) {
+        return addDays(startOfDay(date), -((date.getDay() + 6) % 7));
+    }
 
-        let html = weekdays.map((name) => `<div class="cal-head">${name}</div>`).join('');
-
-        for (let i = 0; i < 42; i++) {
-            const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
-            const key = dayKey(date);
-            const entry = days[key] || { events: [], todos: [] };
-            const classes = ['cal-day'];
-            if (date.getMonth() !== viewMonth.getMonth()) classes.push('other');
-            if (key === todayKey) classes.push('today');
-
-            const chips = [
-                ...entry.events.map((o) => `<button type="button" class="chip-event" data-event-id="${o.event_id}">${esc(fmtTime(o.start))} ${esc(o.title)}${o.is_recurring ? ' ↻' : ''}</button>`),
-                ...entry.todos.map((t) => `<span class="chip-todo ${t.is_done ? 'done' : ''}">${t.is_done ? '☑' : '☐'} ${esc(t.title)}</span>`),
-            ];
-            const visible = chips.slice(0, MAX_CHIPS_PER_DAY).join('');
-            const more = chips.length > MAX_CHIPS_PER_DAY ? `<span class="more">+${chips.length - MAX_CHIPS_PER_DAY} more</span>` : '';
-
-            html += `<div class="${classes.join(' ')}" data-day="${key}"><span class="num">${date.getDate()}</span>${visible}${more}</div>`;
+    function range() {
+        if (view === 'week') {
+            const from = weekStart(focus);
+            return { from, to: addDays(from, 7) };
         }
-
-        $('cal-grid').innerHTML = html;
-        $('cal-title').textContent = viewMonth.toLocaleDateString([], { month: 'long', year: 'numeric' });
+        const from = weekStart(new Date(focus.getFullYear(), focus.getMonth(), 1));
+        return { from, to: addDays(from, 42) };
     }
 
-    function renderConflicts(conflicts) {
-        const list = $('conflict-list');
-
-        list.innerHTML = conflicts.length
-            ? conflicts.map((c) => `<li><strong>${esc(c.first.title)}</strong> overlaps <strong>${esc(c.second.title)}</strong><small>${esc(fmtDay(c.first.start))}, ${esc(fmtTime(c.first.start))}–${esc(fmtTime(c.first.end))} / ${esc(fmtTime(c.second.start))}–${esc(fmtTime(c.second.end))}</small></li>`).join('')
-            : '<li class="empty">None 🎉</li>';
+    function parseKey(key) {
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key || '');
+        return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
     }
 
-    async function loadMonth() {
-        const start = gridStart(viewMonth);
-        const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 42);
+    const occKey = (o) => o.event_id + '|' + o.start;
 
+    // ---------------------------------------------------------------------------------------------
+    // loading
+    // ---------------------------------------------------------------------------------------------
+
+    async function load() {
+        const { from, to } = range();
+        renderTitle();
         try {
-            const response = await api.get('/calendar' + qs({ from: start.toISOString(), to: end.toISOString() }));
-            renderGrid(response.data);
-            renderConflicts(response.data.conflicts);
+            const response = await api.get('/calendar' + qs({ from: from.toISOString(), to: to.toISOString() }));
+            data = response.data;
+            clashKeys = new Set(data.conflicts.flatMap((c) => [occKey(c.first), occKey(c.second)]));
+            showError('');
         } catch (error) {
             showError(error.message);
         }
+        render();
     }
 
-    // ---- event form --------------------------------------------------------
-
     function showError(message) {
-        const node = $('event-error');
-        node.textContent = message;
-        node.hidden = !message;
+        $('cal-error').textContent = message;
+        $('cal-error').hidden = !message;
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // rendering
+    // ---------------------------------------------------------------------------------------------
+
+    function renderTitle() {
+        if (view === 'month') {
+            $('cal-title').innerHTML = `<strong>${esc(focus.toLocaleDateString([], { month: 'long' }))}</strong> ${focus.getFullYear()}`;
+        } else {
+            const from = weekStart(focus);
+            const to = addDays(from, 6);
+            const sameMonth = from.getMonth() === to.getMonth();
+            $('cal-title').innerHTML = `<strong>${esc(from.toLocaleDateString([], { month: sameMonth ? 'long' : 'short' }))}${sameMonth ? '' : ' – ' + esc(to.toLocaleDateString([], { month: 'short' }))}</strong> ${to.getFullYear()}`;
+        }
+        document.querySelectorAll('#cal-view .seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
+    }
+
+    function groupByDay() {
+        const days = {};
+        const bucket = (key) => (days[key] = days[key] || { events: [], todos: [] });
+        data.events.forEach((o) => bucket(dayKey(new Date(o.start))).events.push(o));
+        data.todos.forEach((t) => bucket(dayKey(new Date(t.due_at))).todos.push(t));
+        return days;
+    }
+
+    function eventChip(o) {
+        const clash = clashKeys.has(occKey(o));
+        return `<button type="button" class="ev c-${colorFor(o.event_id)} ${clash ? 'clash' : ''}" data-event-id="${o.event_id}" title="${esc(o.title)} · ${esc(fmtTime(o.start))}–${esc(fmtTime(o.end))}${clash ? ' · overlaps another event' : ''}">
+            <span class="ev-time">${esc(fmtTime(o.start))}</span> <span class="ev-name">${esc(o.title)}</span>${o.is_recurring ? '<span class="ev-rec">↻</span>' : ''}${clash ? '<span class="ev-warn">⚠</span>' : ''}
+        </button>`;
+    }
+
+    function todoChip(t) {
+        return `<a href="/todos" class="ev-todo ${t.is_done ? 'done' : ''}" title="To-do due ${esc(fmtTime(t.due_at))}">${t.is_done ? '☑' : '☐'} ${esc(t.title)}</a>`;
+    }
+
+    function renderMonth() {
+        const days = groupByDay();
+        const { from } = range();
+        const todayKey = dayKey(new Date());
+        let html = '';
+
+        for (let i = 0; i < 42; i++) {
+            const date = addDays(from, i);
+            const key = dayKey(date);
+            const entry = days[key] || { events: [], todos: [] };
+            const classes = ['cal-day'];
+            if (date.getMonth() !== focus.getMonth()) classes.push('other');
+            if (key === todayKey) classes.push('today');
+            if (key === highlight) classes.push('focus');
+            if (date.getDay() === 0 || date.getDay() === 6) classes.push('weekend');
+
+            const chips = [...entry.events.map(eventChip), ...entry.todos.map(todoChip)];
+            const shown = chips.slice(0, MAX_PER_DAY).join('');
+            const more = chips.length > MAX_PER_DAY ? `<button type="button" class="ev-more" data-more="${key}">${chips.length - MAX_PER_DAY} more</button>` : '';
+            const label = date.getDate() === 1 ? date.toLocaleDateString([], { month: 'short', day: 'numeric' }) : date.getDate();
+
+            html += `<div class="${classes.join(' ')}" data-day="${key}">
+                <div class="day-top"><span class="num">${esc(String(label))}</span><button type="button" class="day-add" data-add="${key}" aria-label="Add event on ${esc(key)}">＋</button></div>
+                ${shown}${more}
+            </div>`;
+        }
+
+        $('cal-grid').innerHTML = html;
+    }
+
+    /** Side-by-side columns for overlapping events within one day. */
+    function layoutDay(items) {
+        items.sort((a, b) => a.top - b.top || b.height - a.height);
+        let cluster = [];
+        let clusterEnd = -1;
+        const finish = () => {
+            const cols = Math.max(...cluster.map((i) => i.col)) + 1;
+            cluster.forEach((i) => { i.cols = cols; });
+            cluster = [];
+        };
+        items.forEach((item) => {
+            if (cluster.length && item.top >= clusterEnd) finish();
+            const used = new Set(cluster.filter((c) => c.top + c.height > item.top).map((c) => c.col));
+            let col = 0;
+            while (used.has(col)) col++;
+            item.col = col;
+            cluster.push(item);
+            clusterEnd = Math.max(clusterEnd, item.top + item.height);
+        });
+        if (cluster.length) finish();
+        return items;
+    }
+
+    function renderWeek() {
+        const from = weekStart(focus);
+        const todayKey = dayKey(new Date());
+        const days = [...Array(7)].map((_, i) => addDays(from, i));
+        const byDay = groupByDay();
+
+        $('week-head').innerHTML = '<span class="gutter"></span>' + days.map((d) => {
+            const key = dayKey(d);
+            return `<button type="button" class="week-day ${key === todayKey ? 'today' : ''} ${key === highlight ? 'focus' : ''}" data-goto="${key}">
+                <span class="wd">${esc(d.toLocaleDateString([], { weekday: 'short' }))}</span><span class="num">${d.getDate()}</span></button>`;
+        }).join('');
+
+        $('week-allday').innerHTML = '<span class="gutter muted small">to-dos</span>' + days.map((d) => {
+            const todos = (byDay[dayKey(d)] || { todos: [] }).todos;
+            return `<div class="allday-cell">${todos.map(todoChip).join('')}</div>`;
+        }).join('');
+
+        // hour labels + one column per day
+        let html = '<div class="hours">' + [...Array(24)].map((_, h) => `<div class="hour" style="height:${HOUR_PX}px"><span>${h === 0 ? '' : new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: 'numeric' })}</span></div>`).join('') + '</div>';
+
+        days.forEach((d) => {
+            const dayStart = d.getTime();
+            const dayEnd = addDays(d, 1).getTime();
+            const items = data.events
+                .filter((o) => new Date(o.start).getTime() < dayEnd && new Date(o.end).getTime() > dayStart)
+                .map((o) => {
+                    const s = Math.max(new Date(o.start).getTime(), dayStart);
+                    const e = Math.min(new Date(o.end).getTime(), dayEnd);
+                    const top = ((s - dayStart) / 3600000) * HOUR_PX;
+                    return { o, top, height: Math.max(((e - s) / 3600000) * HOUR_PX, 20) };
+                });
+
+            const blocks = layoutDay(items).map(({ o, top, height, col, cols }) => {
+                const clash = clashKeys.has(occKey(o));
+                const short = height < 40;
+                return `<button type="button" class="week-ev c-${colorFor(o.event_id)} ${clash ? 'clash' : ''} ${short ? 'short' : ''}" data-event-id="${o.event_id}"
+                    style="top:${top}px;height:${height - 2}px;left:calc(${(100 / cols) * col}% + 2px);width:calc(${100 / cols}% - 4px)"
+                    title="${esc(o.title)} · ${esc(fmtTime(o.start))}–${esc(fmtTime(o.end))}${clash ? ' · overlaps another event' : ''}">
+                    <strong>${clash ? '⚠ ' : ''}${esc(o.title)}${o.is_recurring ? ' ↻' : ''}</strong>
+                    <span>${esc(fmtTime(o.start))}${short ? '' : ' – ' + esc(fmtTime(o.end))}</span>
+                </button>`;
+            }).join('');
+
+            const key = dayKey(d);
+            let now = '';
+            if (key === todayKey) {
+                const t = new Date();
+                now = `<div class="now-line" style="top:${(t.getHours() + t.getMinutes() / 60) * HOUR_PX}px"></div>`;
+            }
+            html += `<div class="week-col ${key === todayKey ? 'today' : ''}" data-col="${key}" style="height:${24 * HOUR_PX}px">${blocks}${now}</div>`;
+        });
+
+        $('week-body').innerHTML = html;
+    }
+
+    function renderClashes() {
+        const banner = $('clash-banner');
+        const list = data.conflicts;
+        banner.hidden = !list.length;
+        if (!list.length) return;
+
+        const shown = list.slice(0, 3).map((c) => `
+            <li><button type="button" class="link-btn" data-event-id="${c.first.event_id}">${esc(c.first.title)}</button>
+            overlaps <button type="button" class="link-btn" data-event-id="${c.second.event_id}">${esc(c.second.title)}</button>
+            <span class="muted">· ${esc(fmtDay(c.first.start))}, ${esc(fmtTime(c.first.start))}–${esc(fmtTime(c.first.end))} / ${esc(fmtTime(c.second.start))}–${esc(fmtTime(c.second.end))}</span></li>`).join('');
+
+        banner.innerHTML = `<span class="callout-icon">⚠️</span><div><strong>${list.length} clash${list.length === 1 ? '' : 'es'} in this ${view}</strong>
+            <ul class="clash-list">${shown}</ul>${list.length > 3 ? `<span class="muted small">and ${list.length - 3} more</span>` : ''}</div>`;
+    }
+
+    let scrolledWeek = false;
+    function render() {
+        renderTitle();
+        $('cal-month').hidden = view !== 'month';
+        $('cal-week').hidden = view !== 'week';
+        if (view === 'month') renderMonth();
+        else {
+            renderWeek();
+            if (!scrolledWeek) {
+                $('week-scroll').scrollTop = 7.5 * HOUR_PX; // start the day at 07:30
+                scrolledWeek = true;
+            }
+        }
+        renderClashes();
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // event dialog
+    // ---------------------------------------------------------------------------------------------
+
+    const dialog = $('event-dialog');
+
+    function formError(message) {
+        $('event-error').textContent = message;
+        $('event-error').hidden = !message;
     }
 
     function syncRecurrenceFields() {
-        $('recurrence-extra').hidden = $('event-recurrence').value === 'none';
+        const rec = $('event-recurrence').value;
+        $('recurrence-extra').hidden = rec === 'none';
+        $('interval-unit').textContent = UNITS[rec] || '';
     }
 
     function fillForm(event) {
         editingId = event ? event.id : null;
-
         $('event-form-title').textContent = event ? 'Edit event' : 'New event';
         $('event-title').value = event ? event.title : '';
         $('event-start').value = event ? toLocalInput(event.starts_at) : '';
         $('event-end').value = event ? toLocalInput(event.ends_at) : '';
         $('event-recurrence').value = event ? event.recurrence : 'none';
         $('event-interval').value = event ? event.recurrence_interval : 1;
-        $('event-until').value = event && event.recurrence_until ? event.recurrence_until : '';
+        $('event-until').value = event && event.recurrence_until ? event.recurrence_until.slice(0, 10) : '';
         $('event-description').value = event ? (event.description ?? '') : '';
         $('event-delete').hidden = !event;
         $('event-note').hidden = !(event && event.recurrence !== 'none');
-
-        showError('');
+        formError('');
         syncRecurrenceFields();
     }
 
-    function prefillForDay(key) {
-        fillForm(null);
-        $('event-start').value = key + 'T09:00';
-        $('event-end').value = key + 'T10:00';
-        $('event-title').focus();
+    function openDialog() {
+        if (!dialog.open) dialog.showModal();
+        if (!editingId) $('event-title').focus();
     }
 
-    async function saveEvent(submitEvent) {
+    function newEventAt(date, hour = 9, minute = 0) {
+        fillForm(null);
+        const start = new Date(date.getFullYear(), date.getMonth(), date.getDate(), hour, minute);
+        const end = new Date(start.getTime() + 60 * 60 * 1000);
+        $('event-start').value = toLocalInput(start.toISOString());
+        $('event-end').value = toLocalInput(end.toISOString());
+        openDialog();
+    }
+
+    async function editEvent(id) {
+        try {
+            const response = await api.get('/events/' + id);
+            fillForm(response.data);
+            openDialog();
+        } catch (error) {
+            toast(error.message);
+        }
+    }
+
+    // Moving the start keeps the event's length, like most calendars.
+    let lastStart = null;
+    $('event-start').addEventListener('focus', () => { lastStart = $('event-start').value; });
+    $('event-start').addEventListener('change', () => {
+        const start = $('event-start').value;
+        const end = $('event-end').value;
+        if (start && end && lastStart) {
+            const length = new Date(end) - new Date(lastStart);
+            if (length > 0) $('event-end').value = toLocalInput(new Date(new Date(start).getTime() + length).toISOString());
+        }
+        lastStart = start;
+    });
+
+    $('event-form').addEventListener('submit', async (submitEvent) => {
         submitEvent.preventDefault();
-        showError('');
+        formError('');
 
         const recurrence = $('event-recurrence').value;
         const payload = {
@@ -133,61 +337,118 @@
         };
 
         try {
-            if (editingId) {
-                await api.patch('/events/' + editingId, payload);
-            } else {
-                await api.post('/events', payload);
-            }
-
-            fillForm(null);
-            await loadMonth();
-            toast('Event saved');
+            if (editingId) await api.patch('/events/' + editingId, payload);
+            else await api.post('/events', payload);
+            dialog.close();
+            toast(editingId ? 'Event updated' : 'Event added');
+            await load();
         } catch (error) {
-            showError(error.message);
+            formError(error.message);
         }
-    }
-
-    async function deleteEvent() {
-        if (!editingId || !confirm('Delete this event' + ($('event-recurrence').value !== 'none' ? ' and every repeat' : '') + '?')) return;
-
-        try {
-            await api.del('/events/' + editingId);
-            fillForm(null);
-            await loadMonth();
-            toast('Event deleted');
-        } catch (error) {
-            showError(error.message);
-        }
-    }
-
-    // ---- wiring ------------------------------------------------------------
-
-    $('cal-prev').addEventListener('click', () => { viewMonth = new Date(viewMonth.getFullYear(), viewMonth.getMonth() - 1, 1); loadMonth(); });
-    $('cal-next').addEventListener('click', () => { viewMonth = new Date(viewMonth.getFullYear(), viewMonth.getMonth() + 1, 1); loadMonth(); });
-    $('cal-today').addEventListener('click', () => { const now = new Date(); viewMonth = new Date(now.getFullYear(), now.getMonth(), 1); loadMonth(); });
-
-    $('cal-grid').addEventListener('click', async (event) => {
-        const chip = event.target.closest('[data-event-id]');
-
-        if (chip) {
-            try {
-                const response = await api.get('/events/' + chip.dataset.eventId);
-                fillForm(response.data);
-            } catch (error) {
-                showError(error.message);
-            }
-            return;
-        }
-
-        const day = event.target.closest('[data-day]');
-        if (day) prefillForDay(day.dataset.day);
     });
 
-    $('event-form').addEventListener('submit', saveEvent);
-    $('event-delete').addEventListener('click', deleteEvent);
-    $('event-clear').addEventListener('click', () => fillForm(null));
-    $('event-recurrence').addEventListener('change', syncRecurrenceFields);
+    $('event-delete').addEventListener('click', async () => {
+        const series = $('event-recurrence').value !== 'none';
+        if (!editingId || !confirm('Delete this event' + (series ? ' and every repeat' : '') + '?')) return;
+        try {
+            await api.del('/events/' + editingId);
+            dialog.close();
+            toast('Event deleted');
+            await load();
+        } catch (error) {
+            formError(error.message);
+        }
+    });
 
-    fillForm(null);
-    loadMonth();
+    $('event-recurrence').addEventListener('change', syncRecurrenceFields);
+    $('event-cancel').addEventListener('click', () => dialog.close());
+    $('event-close').addEventListener('click', () => dialog.close());
+    dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
+
+    // ---------------------------------------------------------------------------------------------
+    // navigation & clicks
+    // ---------------------------------------------------------------------------------------------
+
+    function step(direction) {
+        focus = view === 'week'
+            ? addDays(focus, 7 * direction)
+            : new Date(focus.getFullYear(), focus.getMonth() + direction, 1);
+        load();
+    }
+
+    function setView(next, date) {
+        view = next;
+        localStorage.setItem(VIEW_KEY, view);
+        if (date) focus = date;
+        load();
+    }
+
+    $('cal-prev').addEventListener('click', () => step(-1));
+    $('cal-next').addEventListener('click', () => step(1));
+    $('cal-today').addEventListener('click', () => { focus = startOfDay(new Date()); highlight = null; load(); });
+    $('cal-new').addEventListener('click', () => {
+        const today = startOfDay(new Date());
+        const inView = view === 'month' ? focus.getMonth() === today.getMonth() && focus.getFullYear() === today.getFullYear() : dayKey(weekStart(focus)) === dayKey(weekStart(today));
+        newEventAt(inView ? today : (view === 'week' ? weekStart(focus) : focus), Math.min(new Date().getHours() + 1, 23));
+    });
+    $('cal-view').addEventListener('click', (event) => {
+        const button = event.target.closest('[data-view]');
+        if (button && button.dataset.view !== view) setView(button.dataset.view);
+    });
+
+    document.addEventListener('keydown', (event) => {
+        if (dialog.open || event.target.closest('input, textarea, select, [contenteditable]')) return;
+        if (event.key === 'ArrowLeft') step(-1);
+        if (event.key === 'ArrowRight') step(1);
+        if (event.key.toLowerCase() === 't') $('cal-today').click();
+        if (event.key.toLowerCase() === 'm') setView('month');
+        if (event.key.toLowerCase() === 'w') setView('week');
+        if (event.key.toLowerCase() === 'n') { event.preventDefault(); $('cal-new').click(); }
+    });
+
+    // clicks anywhere on the calendar: an event, "more", the + on a day, or empty space
+    document.querySelector('.cal-page').addEventListener('click', (event) => {
+        if (event.target.closest('dialog')) return;
+        const ev = event.target.closest('[data-event-id]');
+        if (ev) { editEvent(ev.dataset.eventId); return; }
+
+        const more = event.target.closest('[data-more]');
+        if (more) { setView('week', parseKey(more.dataset.more)); return; }
+
+        const goto = event.target.closest('[data-goto]');
+        if (goto) { newEventAt(parseKey(goto.dataset.goto)); return; }
+
+        const add = event.target.closest('[data-add]');
+        if (add) { newEventAt(parseKey(add.dataset.add)); return; }
+
+        if (event.target.closest('a')) return;
+
+        const day = event.target.closest('[data-day]');
+        if (day) { newEventAt(parseKey(day.dataset.day)); return; }
+
+        const col = event.target.closest('[data-col]');
+        if (col && event.target === col) {
+            const minutes = Math.floor((event.offsetY / HOUR_PX) * 60 / 30) * 30; // snap to 30 minutes
+            newEventAt(parseKey(col.dataset.col), Math.floor(minutes / 60), minutes % 60);
+        }
+    });
+
+    // keep the "now" line moving
+    setInterval(() => { if (view === 'week' && !dialog.open) renderWeek(); }, 5 * 60 * 1000);
+
+    // ---------------------------------------------------------------------------------------------
+    // start
+    // ---------------------------------------------------------------------------------------------
+
+    function fromHash() {
+        const date = parseKey(location.hash.slice(1));
+        if (date) {
+            focus = date;
+            highlight = dayKey(date);
+        }
+    }
+
+    window.addEventListener('hashchange', () => { fromHash(); load(); });
+    fromHash();
+    load();
 })();

@@ -118,6 +118,37 @@
         return fmtDay(iso) + ', ' + fmtTime(iso);
     }
 
+    /** "just now", "5 min ago", "3 h ago", "yesterday", "4 Dec". */
+    function fmtRelative(iso) {
+        const diff = (Date.now() - new Date(iso).getTime()) / 1000;
+        if (diff < 60) return 'just now';
+        if (diff < 3600) return Math.floor(diff / 60) + ' min ago';
+        if (diff < 86400) return Math.floor(diff / 3600) + ' h ago';
+        if (diff < 172800) return 'yesterday';
+        return new Date(iso).toLocaleDateString([], { day: 'numeric', month: 'short' });
+    }
+
+    /** "Today", "Tomorrow", "Yesterday" or "Fri, 4 Dec" for a Date. */
+    function dayLabel(date) {
+        const today = new Date();
+        const key = dayKey(date);
+        const offset = (d) => dayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() + d));
+        if (key === offset(0)) return 'Today';
+        if (key === offset(1)) return 'Tomorrow';
+        if (key === offset(-1)) return 'Yesterday';
+        return date.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+    }
+
+    /** Stable soft colour for an event, so every occurrence of a series looks the same. */
+    const COLORS = ['blue', 'purple', 'green', 'orange', 'pink', 'teal', 'brown', 'red'];
+    function colorFor(id) {
+        return COLORS[Math.abs(Number(id) || 0) % COLORS.length];
+    }
+
+    function priorityPill(priority) {
+        return `<span class="pill p-${esc(priority)}">${esc(priority.charAt(0).toUpperCase() + priority.slice(1))}</span>`;
+    }
+
     let toastTimer = null;
     function toast(message) {
         const node = document.getElementById('toast');
@@ -142,5 +173,5 @@
         else if (event.target.closest('#sb-close, #sb-backdrop')) document.body.classList.remove('sb-visible');
     });
 
-    global.NoteIt = { api, ApiError, qs, esc, pad, dayKey, toLocalInput, fromLocalInput, fmtTime, fmtDay, fmtDateTime, toast, debounce };
+    global.NoteIt = { api, ApiError, qs, esc, pad, dayKey, toLocalInput, fromLocalInput, fmtTime, fmtDay, fmtDateTime, fmtRelative, dayLabel, colorFor, priorityPill, toast, debounce };
 })(window);

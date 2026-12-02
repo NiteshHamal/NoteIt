@@ -20,7 +20,7 @@ class TodoController extends Controller
      */
     public function index(Request $request): AnonymousResourceCollection
     {
-        $perPage = min(max($request->integer('per_page', 50), 1), 100);
+        $perPage = min(max($request->integer('per_page', 50), 1), 500); // the to-do page loads everything and filters in the browser
 
         $query = $request->user()->todos();
 
