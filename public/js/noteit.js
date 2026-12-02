@@ -1,0 +1,146 @@
+/**
+ * NoteIt client helpers: a small wrapper around fetch() for the /api/v1 service,
+ * plus formatting and UI helpers shared by every page script.
+ *
+ * Requests are same-origin, so the browser sends the session cookie and Laravel Sanctum
+ * authenticates the call (CSRF token travels in the X-CSRF-TOKEN header).
+ */
+(function (global) {
+    'use strict';
+
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content ?? '';
+
+    class ApiError extends Error {
+        constructor(message, status, errors) {
+            super(message);
+            this.status = status;
+            this.errors = errors || {};
+        }
+    }
+
+    /** First validation message from a Laravel error payload, if any. */
+    function firstError(data) {
+        const errors = data && data.errors;
+        if (!errors) return null;
+        const first = Object.values(errors)[0];
+        return Array.isArray(first) ? first[0] : first;
+    }
+
+    async function request(method, path, body, options = {}) {
+        const response = await fetch('/api/v1' + path, {
+            method,
+            credentials: 'same-origin',
+            keepalive: !!options.keepalive, // lets a save finish while the page is closing
+            headers: {
+                'Accept': 'application/json',
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': csrfToken,
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+            body: body === undefined ? undefined : JSON.stringify(body),
+        });
+
+        if (response.status === 401) {
+            window.location.href = '/login';
+            throw new ApiError('Please log in again.', 401);
+        }
+        if (response.status === 204) {
+            return null;
+        }
+
+        let data = {};
+        try {
+            data = await response.json();
+        } catch (e) {
+            /* non-JSON body: fall through to the generic error */
+        }
+
+        if (!response.ok) {
+            throw new ApiError(firstError(data) || data.message || 'Something went wrong.', response.status, data.errors);
+        }
+        return data;
+    }
+
+    const api = {
+        get: (path) => request('GET', path),
+        post: (path, body) => request('POST', path, body),
+        patch: (path, body, options) => request('PATCH', path, body, options),
+        del: (path) => request('DELETE', path),
+    };
+
+    /** Build a query string, skipping empty values. */
+    function qs(params) {
+        const query = new URLSearchParams();
+        Object.entries(params).forEach(([key, value]) => {
+            if (value !== undefined && value !== null && value !== '') query.set(key, value);
+        });
+        const text = query.toString();
+        return text ? '?' + text : '';
+    }
+
+    /** Escape text before putting it into innerHTML. */
+    function esc(value) {
+        return String(value ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    const pad = (n) => String(n).padStart(2, '0');
+
+    /** Local calendar-day key, e.g. "2026-12-02". */
+    function dayKey(date) {
+        return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate());
+    }
+
+    /** ISO string from the API -> value for <input type="datetime-local"> (local time). */
+    function toLocalInput(iso) {
+        const d = new Date(iso);
+        return dayKey(d) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    }
+
+    /** <input type="datetime-local"> value -> ISO string in UTC for the API (null when empty). */
+    function fromLocalInput(value) {
+        return value ? new Date(value).toISOString() : null;
+    }
+
+    function fmtTime(iso) {
+        return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function fmtDay(iso) {
+        return new Date(iso).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+    }
+
+    function fmtDateTime(iso) {
+        return fmtDay(iso) + ', ' + fmtTime(iso);
+    }
+
+    let toastTimer = null;
+    function toast(message) {
+        const node = document.getElementById('toast');
+        if (!node) return;
+        node.textContent = message;
+        node.hidden = false;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { node.hidden = true; }, 2500);
+    }
+
+    function debounce(fn, ms) {
+        let timer;
+        return (...args) => {
+            clearTimeout(timer);
+            timer = setTimeout(() => fn(...args), ms);
+        };
+    }
+
+    // Sidebar open/close on small screens.
+    document.addEventListener('click', (event) => {
+        if (event.target.closest('#sb-open')) document.body.classList.add('sb-visible');
+        else if (event.target.closest('#sb-close, #sb-backdrop')) document.body.classList.remove('sb-visible');
+    });
+
+    global.NoteIt = { api, ApiError, qs, esc, pad, dayKey, toLocalInput, fromLocalInput, fmtTime, fmtDay, fmtDateTime, toast, debounce };
+})(window);

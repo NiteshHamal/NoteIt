@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>@yield('title', 'NoteIt') · NoteIt</title>
+    <link rel="stylesheet" href="{{ asset('css/noteit.css') }}">
+</head>
+<body class="app">
+    <aside id="sidebar" class="sidebar" aria-label="Sidebar">
+        <div class="sb-head">
+            <a class="brand" href="{{ route('dashboard') }}"><span class="brand-mark">N</span> NoteIt</a>
+            <button id="sb-close" type="button" class="icon-btn sb-close" aria-label="Close sidebar">«</button>
+        </div>
+
+        <nav class="sb-nav">
+            <a href="{{ route('dashboard') }}" class="{{ request()->routeIs('dashboard') ? 'active' : '' }}"><span class="ico">🏠</span> Dashboard</a>
+            <a href="{{ route('notes') }}" class="{{ request()->routeIs('notes') ? 'active' : '' }}"><span class="ico">📝</span> Notes</a>
+            <a href="{{ route('todos') }}" class="{{ request()->routeIs('todos') ? 'active' : '' }}"><span class="ico">☑️</span> To-dos</a>
+            <a href="{{ route('calendar') }}" class="{{ request()->routeIs('calendar') ? 'active' : '' }}"><span class="ico">📅</span> Calendar</a>
+        </nav>
+
+        <div class="sb-body">
+            @yield('sidebar')
+        </div>
+
+        <div class="sb-foot">
+            <span class="avatar" aria-hidden="true">{{ mb_strtoupper(mb_substr(auth()->user()->name, 0, 1)) }}</span>
+            <span class="sb-user" title="{{ auth()->user()->email }}">{{ auth()->user()->name }}</span>
+            <form method="POST" action="{{ route('logout') }}">
+                @csrf
+                <button type="submit" class="btn small ghost">Log out</button>
+            </form>
+        </div>
+    </aside>
+    <div id="sb-backdrop" class="sb-backdrop" hidden></div>
+
+    <div class="main">
+        <button id="sb-open" type="button" class="icon-btn sb-open" aria-label="Open sidebar">☰</button>
+        <main class="@yield('main-class', 'container')">
+            @yield('content')
+        </main>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+    <script src="{{ asset('js/noteit.js') }}"></script>
+    @stack('scripts')
+</body>
+</html>
