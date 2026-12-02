@@ -5,12 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'NoteIt') · NoteIt</title>
+    <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
     <link rel="stylesheet" href="{{ asset('css/noteit.css') }}">
 </head>
 <body class="app">
     <aside id="sidebar" class="sidebar" aria-label="Sidebar">
         <div class="sb-head">
-            <a class="brand" href="{{ route('dashboard') }}"><span class="brand-mark">N</span> NoteIt</a>
+            <a class="brand" href="{{ route('dashboard') }}"><img class="brand-logo" src="{{ asset('favicon.svg') }}" alt="" width="24" height="24"> NoteIt</a>
             <button id="sb-close" type="button" class="icon-btn sb-close" aria-label="Close sidebar">«</button>
         </div>
 
