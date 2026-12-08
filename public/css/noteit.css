@@ -746,3 +746,7 @@ body.guest { display: grid; place-items: center; min-height: 100vh; background: 
     .hero h1 { font-size: 1.85rem; overflow-wrap: anywhere; }
     .hero-icon { font-size: 2.6rem; }
 }
+
+/* Reminder feed (dashboard): titles are links but read like the to-do list */
+#reminders a.check-title { color: inherit; text-decoration: none; }
+#reminders a.check-title:hover { text-decoration: underline; }

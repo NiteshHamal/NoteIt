@@ -2,11 +2,12 @@
 
 namespace Database\Factories;
 
+use App\Models\Todo;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
- * @extends Factory<\App\Models\Todo>
+ * @extends Factory<Todo>
  */
 class TodoFactory extends Factory
 {

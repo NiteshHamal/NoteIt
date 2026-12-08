@@ -13,7 +13,7 @@ class ConflictServiceTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->service = new ConflictService();
+        $this->service = new ConflictService;
     }
 
     private function occurrence(int $eventId, string $title, string $start, string $end): array

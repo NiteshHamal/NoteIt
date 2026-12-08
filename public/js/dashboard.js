@@ -5,7 +5,7 @@
 (function () {
     'use strict';
 
-    const { api, qs, esc, toast, dayKey, dayLabel, fmtTime, fmtDay, fmtRelative, colorFor, priorityPill } = NoteIt;
+    const { api, qs, esc, toast, dayKey, dayLabel, fmtTime, fmtDay, fmtRelative, fmtDateTime, colorFor, priorityPill } = NoteIt;
     const $ = (id) => document.getElementById(id);
 
     const DAY_MS = 24 * 60 * 60 * 1000;
@@ -171,6 +171,27 @@
         }
     }
 
+    // ---- reminders (notifier microservice) ---------------------------------------------------
+
+    async function loadReminders() {
+        try {
+            const feed = await api.get('/notifications' + qs({ limit: 10 }));
+            if (!feed.meta.enabled) return;
+            $('reminders-section').hidden = false;
+            $('reminders').innerHTML = feed.data.length
+                ? feed.data.map((n) => `
+                    <li class="check-item">
+                        <span aria-hidden="true">${n.kind === 'event' ? '📅' : '⏰'}</span>
+                        <a class="check-title" href="${n.kind === 'event' ? '/calendar#' + dayKey(new Date(n.at)) : '/todos'}">${esc(n.title)}</a>
+                        <span class="due">${esc(fmtDateTime(n.at))}</span>
+                    </li>`).join('')
+                : '<li class="empty-note">No reminders yet.</li>';
+        } catch (error) {
+            // The feed is optional: a failure here must not break the dashboard.
+        }
+    }
+
     greet();
     load();
+    loadReminders();
 })();

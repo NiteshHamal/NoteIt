@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Web;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Requests\Auth\RegisterRequest;
-use App\Models\User;
+use App\Services\AccountService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -16,6 +16,8 @@ use Illuminate\View\View;
  */
 class AuthController extends Controller
 {
+    public function __construct(private readonly AccountService $accounts) {}
+
     public function showLogin(): View
     {
         return view('auth.login');
@@ -41,7 +43,7 @@ class AuthController extends Controller
 
     public function register(RegisterRequest $request): RedirectResponse
     {
-        $user = User::create($request->validated());
+        $user = $this->accounts->register($request->validated());
 
         Auth::login($user);
         $request->session()->regenerate();

@@ -5,7 +5,10 @@ use App\Http\Controllers\Api\V1\CalendarController;
 use App\Http\Controllers\Api\V1\EventController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\NoteController;
+use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\TodoController;
+use App\Http\Controllers\Internal\V1\ReminderController;
+use App\Http\Middleware\AuthenticateInternalService;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -15,6 +18,10 @@ use Illuminate\Support\Facades\Route;
 | Public:  health check, register, login
 | Private: everything else, via Sanctum (bearer token OR session cookie)
 */
+
+Route::pattern('note', '[0-9]+');
+Route::pattern('todo', '[0-9]+');
+Route::pattern('event', '[0-9]+');
 
 Route::prefix('v1')->group(function () {
 
@@ -37,5 +44,22 @@ Route::prefix('v1')->group(function () {
 
         // Expanded calendar view: recurring events -> occurrences, plus due to-dos and clashes
         Route::get('calendar', CalendarController::class);
+
+        // Reminder feed from the notifications microservice (empty when it is not configured)
+        Route::get('notifications', NotificationController::class.'@index');
     });
 });
+
+/*
+|--------------------------------------------------------------------------
+| Internal service API  (base path: /api/internal/v1)
+|--------------------------------------------------------------------------
+| Called by the noteit-services microservices with NOTEIT_INTERNAL_TOKEN.
+| The API gateway never exposes these routes publicly.
+*/
+
+Route::prefix('internal/v1')
+    ->middleware([AuthenticateInternalService::class, 'throttle:120,1'])
+    ->group(function () {
+        Route::get('reminders', [ReminderController::class, 'index']);
+    });

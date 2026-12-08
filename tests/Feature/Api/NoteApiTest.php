@@ -49,7 +49,7 @@ class NoteApiTest extends TestCase
     {
         $response = $this->postJson('/api/v1/notes', [
             'title' => 'Markdown',
-            'body' => "**bold** <script>alert(1)</script>",
+            'body' => '**bold** <script>alert(1)</script>',
         ])->assertCreated();
 
         $html = $response->json('data.body_html');

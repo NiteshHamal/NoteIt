@@ -2,11 +2,12 @@
 
 namespace App\Http\Resources;
 
+use App\Models\Note;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Str;
 
-/** @mixin \App\Models\Note */
+/** @mixin Note */
 class NoteResource extends JsonResource
 {
     /**

@@ -21,7 +21,7 @@ final class RecurrenceService
 
     /**
      * @return list<array{start: DateTimeImmutable, end: DateTimeImmutable}>
-     *         Occurrences that overlap the half-open window [windowStart, windowEnd), in start order.
+     *                                                                       Occurrences that overlap the half-open window [windowStart, windowEnd), in start order.
      */
     public function expand(
         DateTimeInterface $start,

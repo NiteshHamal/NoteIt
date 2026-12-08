@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Event;
 
 use App\Models\Event;
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -17,7 +18,7 @@ class EventUpdateRequest extends FormRequest
      * Same fields as creating an event, but every field is optional (PATCH-friendly).
      * The "ends after it starts" rule across stored + submitted values is checked in the controller.
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array<mixed>|string>
+     * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
     {

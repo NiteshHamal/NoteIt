@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Todo;
 
 use App\Models\Todo;
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -16,7 +17,7 @@ class TodoUpdateRequest extends FormRequest
     /**
      * Same fields as creating a to-do, but every field is optional (PATCH-friendly).
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array<mixed>|string>
+     * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
     {

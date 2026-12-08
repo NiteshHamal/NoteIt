@@ -39,6 +39,12 @@
             </form>
         </section>
     </div>
+
+    {{-- Filled from the notifier microservice; stays hidden when it isn't configured. --}}
+    <section id="reminders-section" class="dash-section" hidden>
+        <h2 class="section-h"><span>🔔 Reminders</span></h2>
+        <ul id="reminders" class="check-list"></ul>
+    </section>
 @endsection
 
 @push('scripts')

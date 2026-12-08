@@ -14,7 +14,7 @@ class RecurrenceServiceTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->service = new RecurrenceService();
+        $this->service = new RecurrenceService;
     }
 
     private function d(string $value): DateTimeImmutable

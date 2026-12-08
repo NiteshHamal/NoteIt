@@ -22,6 +22,13 @@ class DemoSeeder extends Seeder
             ['name' => 'Demo User', 'password' => 'password'],
         );
 
+        // Safe to run on every container start: the demo content is only added once.
+        if (! $user->wasRecentlyCreated) {
+            $this->command?->info('Demo user already exists, skipping demo content.');
+
+            return;
+        }
+
         // ---- Notes -------------------------------------------------------
         $welcome = Note::create([
             'user_id' => $user->id,
@@ -32,7 +39,7 @@ class DemoSeeder extends Seeder
                 '',
                 '## Getting started',
                 '',
-                "- Type `/` on an empty line to add headings, lists, to-dos, quotes, code or dividers",
+                '- Type `/` on an empty line to add headings, lists, to-dos, quotes, code or dividers',
                 '- Markdown shortcuts work too: `#`, `-`, `1.`, `[]` or `>` followed by a space, three backticks for code, `---` for a divider',
                 '- Select text to make it **bold**, *italic*, ~~struck~~ or a [link](https://learn.microsoft.com/azure/app-service/)',
                 '- Drag the ⋮⋮ handle to move a block',
