@@ -459,10 +459,12 @@ export function Calendar() {
     const eventChip = (o: Occurrence) => {
         const clash = clashKeys.has(occKey(o));
         return (
-            <button key={occKey(o)} type="button" className={`ev c-${colorFor(o.event_id)}${clash ? ' clash' : ''}${drag?.key === occKey(o) ? ' dragging' : ''}`}
+            <button key={occKey(o)} type="button" className={`ev c-${colorFor(o.event_id)}${o.is_recurring ? ' rec' : ''}${clash ? ' clash' : ''}${drag?.key === occKey(o) ? ' dragging' : ''}`}
                 title={chipTitle(o)} onPointerDown={(e) => startDrag(e, o)} onClick={(e) => openOccurrence(e, o)}>
-                <span className="ev-time">{fmtShortTime(o.start)}</span> <span className="ev-name">{o.title}</span>
-                {o.is_recurring && <span className="ev-rec">↻</span>}{clash && <span className="ev-warn">⚠</span>}
+                <span className="ev-name">{o.title}</span>
+                {o.is_recurring && <span className="ev-rec" aria-label="repeats">↻</span>}
+                <span className="ev-time">{fmtShortTime(o.start)}</span>
+                {clash && <span className="ev-warn">⚠</span>}
             </button>
         );
     };
@@ -745,7 +747,7 @@ export function Calendar() {
 
             {ghost && drag && (
                 <span className={`ev c-${colorFor(ghost.event_id)} drag-ghost`} style={{ left: drag.x - 12, top: drag.y - 10, width: drag.width }} aria-hidden="true">
-                    <span className="ev-time">{fmtShortTime(ghost.start)}</span> <span className="ev-name">{ghost.title}</span>
+                    <span className="ev-name">{ghost.title}</span> <span className="ev-time">{fmtShortTime(ghost.start)}</span>
                 </span>
             )}
 

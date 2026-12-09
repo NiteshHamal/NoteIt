@@ -850,11 +850,15 @@ dialog::backdrop { background: rgba(15, 15, 15, .25); }
     white-space: nowrap; overflow: hidden; box-shadow: inset 3px 0 0 var(--c-solid);
 }
 .ev:hover { filter: brightness(.96); }
-.ev-time { opacity: 1; font-variant-numeric: tabular-nums; flex: none; }
-.ev-name { overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
-.ev-rec { opacity: .6; flex: none; }
+.ev-name { overflow: hidden; text-overflow: ellipsis; font-weight: 500; min-width: 0; }
+.ev-time { margin-left: auto; padding-left: .2rem; font-variant-numeric: tabular-nums; flex: none; }
+.ev-rec { opacity: .55; flex: none; font-size: .7rem; }
+/* Repeating events are quieter, so one-off plans stand out. */
+.ev.rec { background: transparent; color: var(--muted); box-shadow: inset 2px 0 0 var(--c-solid); }
+.ev.rec .ev-name { font-weight: 400; }
+.ev.rec:hover { background: var(--hover); filter: none; }
 .ev.clash, .week-ev.clash { box-shadow: inset 3px 0 0 var(--danger), 0 0 0 1px rgba(224, 62, 62, .45); }
-.ev-warn { color: var(--danger); margin-left: auto; flex: none; }
+.ev-warn { color: var(--danger); flex: none; }
 .ev-todo {
     display: block; font-size: .76rem; color: var(--todo-fg); padding: 1px 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     text-decoration: none; border-radius: 4px;
@@ -871,7 +875,8 @@ dialog::backdrop { background: rgba(15, 15, 15, .25); }
     .cal-day .day-add { display: none; }
     .day-top { flex-direction: row; justify-content: center; }
     .ev { height: 5px; padding: 0; font-size: 0; border-radius: 3px; box-shadow: none; background: var(--c-solid); }
-    .ev.clash { background: var(--danger); box-shadow: none; }
+    .ev.rec { background: var(--c-solid); opacity: .4; }
+    .ev.clash { background: var(--danger); box-shadow: none; opacity: 1; }
     .ev > * { display: none; }
     .ev-todo { height: 5px; padding: 0; font-size: 0; border: 1.5px solid var(--warn); border-radius: 3px; }
     .ev-more { font-size: .65rem; padding: 0; text-align: center; }
