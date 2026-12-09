@@ -1,7 +1,6 @@
 .DEFAULT_GOAL := help
-COMPOSE := docker compose --env-file .env.docker
 
-.PHONY: help setup serve test lint fix build up down logs ps migrate shell user
+.PHONY: help setup serve test lint fix user
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -26,27 +25,5 @@ lint: ## Check code style (Pint)
 fix: ## Fix code style (Pint)
 	vendor/bin/pint
 
-## ---- Containers ----
-build: ## Build the production image
-	$(COMPOSE) build
-
-up: ## Start the stack (app, scheduler, mysql)
-	$(COMPOSE) up -d
-
-down: ## Stop the stack
-	$(COMPOSE) down
-
-logs: ## Tail container logs
-	$(COMPOSE) logs -f --tail=100
-
-ps: ## Show container status
-	$(COMPOSE) ps
-
-migrate: ## Run migrations in the app container
-	$(COMPOSE) exec app php artisan migrate --force
-
-shell: ## Open a shell in the app container
-	$(COMPOSE) exec app sh
-
-user: ## Create a user or reset a password in the app container: make user EMAIL=you@example.com
-	$(COMPOSE) exec app php artisan noteit:user $(EMAIL)
+user: ## Create a user or reset a password: make user EMAIL=you@example.com
+	php artisan noteit:user $(EMAIL)

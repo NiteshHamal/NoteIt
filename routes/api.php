@@ -55,7 +55,7 @@ Route::prefix('v1')->group(function () {
 | Internal service API  (base path: /api/internal/v1)
 |--------------------------------------------------------------------------
 | Called by the noteit-services microservices with NOTEIT_INTERNAL_TOKEN.
-| The API gateway never exposes these routes publicly.
+| Never expose these routes to browsers.
 */
 
 Route::prefix('internal/v1')

@@ -4,7 +4,7 @@
 |--------------------------------------------------------------------------
 | NoteIt settings
 |--------------------------------------------------------------------------
-| Everything that differs between local, Docker and Azure comes from the environment.
+| Everything that differs between local, CI and Azure comes from the environment.
 */
 
 return [

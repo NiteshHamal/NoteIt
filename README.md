@@ -8,11 +8,10 @@ An online **notes + to-do + calendar** service built for the *Cloud Computing De
   (`public/js/editor.js`: `/` commands, Markdown shortcuts, drag to reorder, autosave). Pages are stored as Markdown.
 * **Algorithms** – recurring-event expansion (`app/Services/RecurrenceService.php`) and calendar clash detection (`app/Services/ConflictService.php`)
 * **Architecture** – thin controllers → services → repositories (interfaces bound in a service provider), immutable DTOs
-* **Microservices** – reminders run in the separate `noteit-services` repo (nginx gateway, reminder scheduler, notifier)
+* **Microservices** – reminders run in the separate `noteit-services` repo (reminder scheduler, notifier)
   that talks to this app through a token-protected internal API and a message queue (RabbitMQ / Azure Service Bus)
-* **Containers + CI/CD** – multi-stage Docker image (nginx + php-fpm, non-root), docker-compose stack, GitHub Actions
-  (Pint, PHPUnit on MySQL 8.4, image smoke test, Trivy scan, push to GHCR)
-* **Target cloud** – Azure App Service / Container Apps + managed MySQL
+* **CI** – GitHub Actions: Pint and PHPUnit on MySQL 8.4 (PHP 8.3 and 8.4)
+* **Target cloud** – Azure App Service + managed MySQL
 
 ## Run it locally
 
@@ -47,31 +46,14 @@ php artisan noteit:user someone@example.com --name="Someone"
 
 `make help` lists shortcuts for all of the above.
 
-## Run it with Docker
-
-```bash
-cp .env.docker.example .env.docker      # set APP_KEY (php artisan key:generate --show) and the passwords
-docker compose --env-file .env.docker up -d --build
-```
-
-This starts three containers:
-
-| Service | What it does |
-|---|---|
-| `app` | nginx + php-fpm under supervisord on port 8080, runs as `www-data`. Migrates on start (`RUN_MIGRATIONS`) and can seed the demo user (`SEED_DEMO_USER`). |
-| `scheduler` | same image, runs `php artisan schedule:work` (prunes old API tokens and password resets every night) |
-| `mysql` | MySQL 8.4 with a named volume |
-
 Probes: `GET /up` (liveness: the app boots) and `GET /health` (readiness: database + cache, `503` when either fails).
+
+Old API tokens and password resets are pruned by Laravel's scheduler: run `php artisan schedule:work` next to the app.
 
 ## CI/CD
 
-`.github/workflows/ci.yml` runs on every push and pull request:
-
-1. **test** – PHP 8.3 and 8.4 against a MySQL 8.4 service: `pint --test`, then `php artisan test`.
-2. **docker** – builds the image, starts it next to MySQL and checks migrations, `/up`, `/health`, a demo login and that the
-   internal API is closed; scans the image with Trivy (report only); on `main` and `v*` tags pushes
-   `ghcr.io/<owner>/noteit` tagged `sha-…`, the branch, the version and `latest`.
+`.github/workflows/ci.yml` runs on every push and pull request: PHP 8.3 and 8.4 against a MySQL 8.4 service,
+`pint --test`, then `php artisan test`.
 
 ## Architecture
 
@@ -104,7 +86,7 @@ noteit-services                                        NoteIt (this repo)
 ```
 
 * `/api/internal/v1/*` needs `Authorization: Bearer $NOTEIT_INTERNAL_TOKEN` (compared in constant time) and answers `404`
-  when no token is configured, so it is off by default. The public gateway also refuses `/api/internal`.
+  when no token is configured, so it is off by default.
 * `/api/v1/notifications` proxies the notifier's feed for the signed-in user. If `NOTEIT_NOTIFIER_URL` is unset or the
   notifier is down it returns an empty list with `meta.enabled` telling the dashboard whether to show the section.
 
@@ -127,7 +109,6 @@ app/
   Services/                  business rules + RecurrenceService, ConflictService (the algorithms)
   Support/Time.php           everything is stored in UTC
 config/noteit.php            limits, internal token, notifier URL
-docker/                      nginx, php-fpm, supervisord, entrypoint for the image
 resources/views/             Blade layouts + pages
 public/js, public/css        client scripts and styles (served as-is)
 routes/api.php               /api/v1 endpoints
@@ -140,7 +121,7 @@ tests/Feature                API + page tests
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/health` | public health probe (DB check); `/health` and `/up` at the site root are the container probes |
+| GET | `/health` | public health probe (DB check); `/health` and `/up` at the site root are the probes |
 | POST | `/auth/register` | create account → `{user, token}` |
 | POST | `/auth/login` | `{email, password}` → `{user, token}` |
 | GET | `/auth/me` | current user |

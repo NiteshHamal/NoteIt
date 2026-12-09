@@ -4,7 +4,7 @@ use Illuminate\Support\Facades\Schedule;
 
 /*
 |--------------------------------------------------------------------------
-| Scheduled jobs (run by `php artisan schedule:work` - the "scheduler" container)
+| Scheduled jobs (run by `php artisan schedule:work`)
 |--------------------------------------------------------------------------
 */
 
