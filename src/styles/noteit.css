@@ -594,7 +594,7 @@ textarea { resize: vertical; }
 @media (max-width: 900px) { .stat-row { grid-template-columns: repeat(2, 1fr); } }
 
 .dash-section { margin-bottom: 2.2rem; min-width: 0; }
-.dash-cols { display: grid; grid-template-columns: 1.25fr 1fr; gap: 2.5rem; }
+.dash-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5rem; }
 @media (max-width: 900px) { .dash-cols { grid-template-columns: 1fr; gap: 0; } }
 
 .card-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .75rem; }
@@ -1021,3 +1021,16 @@ body.guest { display: grid; place-items: center; min-height: 100vh; background: 
 .has-notes { display: inline-flex; color: var(--faint); }
 .due .lucide { margin-right: .2rem; }
 .theme-seg button .lucide { margin-right: 0; }
+
+/* Dashboard: the Today column */
+.sub-h { display: flex; align-items: center; gap: .4rem; font-size: .78rem; font-weight: 600; color: var(--faint); margin: .7rem .35rem .2rem; }
+.sub-h:first-child { margin-top: .2rem; }
+.sub-h.overdue { color: var(--danger); }
+.sub-h .count { font-weight: 500; }
+.check-item a.check-title { color: inherit; text-decoration: none; }
+.check-item a.check-title:hover { text-decoration: underline; text-decoration-color: var(--underline); }
+a.check-item.today-event { color: var(--text); text-decoration: none; }
+.today-event .dot { margin: 0 4px; }
+.agenda-foot { margin: .5rem 0 0; }
+.agenda-foot a { color: inherit; }
+.check-list .empty-note { padding: .3rem .35rem; font-size: .9rem; }
