@@ -17,6 +17,7 @@ import { api } from '../lib/api';
 import { fmtDateTime } from '../lib/format';
 import { useShortcuts } from '../lib/shortcuts';
 import type { Item, Note, Page } from '../lib/types';
+import { CornerDownRight, Ellipsis, FilePlus, Plus, Star, Trash2 } from '../components/icons';
 
 const DEFAULT_ICON = '📄';
 const EMOJIS = ['📄', '📝', '📘', '📗', '📕', '📙', '📓', '📒', '📚', '🗂️', '📁', '📌', '⭐', '💡', '🧠', '🎯',
@@ -482,10 +483,10 @@ export function Notes() {
                     <>
                         <button type="button" className={'icon-btn' + (current.is_pinned ? ' on' : '')} aria-pressed={current.is_pinned}
                             title={current.is_pinned ? 'Unpin from sidebar' : 'Pin to sidebar'} onClick={togglePin}>
-                            {current.is_pinned ? '★' : '☆'}
+                            <Star fill={current.is_pinned ? 'currentColor' : 'none'} />
                         </button>
                         <button ref={menuButton} type="button" className="icon-btn" title="More" aria-haspopup="menu"
-                            onClick={(e) => setMenu(menu?.kind === 'page' ? null : { kind: 'page', anchor: e.currentTarget })}>⋯</button>
+                            onClick={(e) => setMenu(menu?.kind === 'page' ? null : { kind: 'page', anchor: e.currentTarget })}><Ellipsis /></button>
                     </>
                 )}
             </div>
@@ -495,7 +496,7 @@ export function Notes() {
                     <div className="empty-emoji">📝</div>
                     <h2>No page selected</h2>
                     <p className="muted">Pick a page from the sidebar or start a new one.</p>
-                    <button type="button" className="btn primary" onClick={() => createPage(null)}>＋ New page</button>
+                    <button type="button" className="btn primary" onClick={() => createPage(null)}><Plus /> New page</button>
                 </div>
             )}
 
@@ -546,16 +547,16 @@ export function Notes() {
                         </ul>
                     </section>
                 )}
-                <button type="button" className="ghost-action add-subpage" onClick={() => current && createPage(current.id)}>＋ Add a sub-page</button>
+                <button type="button" className="ghost-action add-subpage" onClick={() => current && createPage(current.id)}><Plus /> Add a sub-page</button>
             </article>
 
             <div ref={slashMenu} className="menu slash-menu" role="listbox" hidden />
 
             {menu?.kind === 'page' && current && (
                 <Popover anchor={menu.anchor} align="right" role="menu" onClose={() => setMenu(null)}>
-                    <button type="button" role="menuitem" onClick={() => { setMenu(null); createPage(current.id); }}>📄 Add sub-page</button>
-                    <button type="button" role="menuitem" onClick={() => { setMoveQuery(''); setMenu({ kind: 'move', anchor: menu.anchor }); }}>↪ Move to…</button>
-                    <button type="button" role="menuitem" className="danger" onClick={deletePage}>🗑 Delete</button>
+                    <button type="button" role="menuitem" onClick={() => { setMenu(null); createPage(current.id); }}><FilePlus /> Add sub-page</button>
+                    <button type="button" role="menuitem" onClick={() => { setMoveQuery(''); setMenu({ kind: 'move', anchor: menu.anchor }); }}><CornerDownRight /> Move to…</button>
+                    <button type="button" role="menuitem" className="danger" onClick={deletePage}><Trash2 /> Delete</button>
                     <div className="menu-meta">Created {fmtDateTime(current.created_at)}<br />Last edited {fmtDateTime(current.updated_at)}</div>
                 </Popover>
             )}
@@ -657,10 +658,10 @@ function PageTree(props: TreeProps) {
             <div className="sb-section">
                 <div className="sb-label">
                     <span>{label}</span>
-                    <button type="button" className="icon-btn" title="New page" aria-label="New page" onClick={() => onCreate(null)}>＋</button>
+                    <button type="button" className="icon-btn" title="New page" aria-label="New page" onClick={() => onCreate(null)}><Plus /></button>
                 </div>
                 <ul className="tree" aria-label="Pages">{rows}</ul>
-                <button type="button" className="tree-add" onClick={() => onCreate(null)}>＋ New page</button>
+                <button type="button" className="tree-add" onClick={() => onCreate(null)}><Plus /> New page</button>
             </div>
         </>
     );
@@ -683,7 +684,7 @@ function TreeRow({ note, depth, withChildren, ...props }: TreeProps & { note: No
                 <span className="tree-icon">{iconOf(note)}</span>
                 <span className="tree-title">{name}</span>
                 <button type="button" className="tree-act" title="Add a page inside" aria-label="Add a page inside"
-                    onClick={(e) => { e.stopPropagation(); onCreate(note.id); }}>＋</button>
+                    onClick={(e) => { e.stopPropagation(); onCreate(note.id); }}><Plus /></button>
             </div>
             {withChildren && open && (kids.length
                 ? <ul>{kids.map((k) => <TreeRow key={k.id} note={k} depth={depth + 1} withChildren {...props} />)}</ul>

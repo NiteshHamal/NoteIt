@@ -12,6 +12,7 @@ import { colorFor, dayKey, dayLabel, fmtDay, fmtRelative, fmtTime } from '../lib
 import { useShortcuts } from '../lib/shortcuts';
 import type { CalendarWindow, Item, Note, Occurrence, Page, Todo } from '../lib/types';
 import { useDocumentTitle } from '../lib/useDocumentTitle';
+import { AlarmClock, CalendarDays, FileText, History, House, Plus, SquareCheckBig, TriangleAlert } from '../components/icons';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -93,14 +94,14 @@ export function Dashboard() {
     return (
         <>
             <header className="hero">
-                <div className="hero-icon" aria-hidden="true">🏠</div>
+                <div className="hero-icon" aria-hidden="true"><House /></div>
                 <h1>{greeting(firstName)}</h1>
                 <p className="hero-sub">{new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
             </header>
 
             {conflicts.length > 0 && (
                 <div className="callout warn">
-                    <span className="callout-icon">⚠️</span>
+                    <span className="callout-icon"><TriangleAlert /></span>
                     <div>
                         <strong>{conflicts.length} clash{conflicts.length === 1 ? '' : 'es'} this week.</strong>{' '}
                         {conflicts[0].first.title} overlaps {conflicts[0].second.title} on {fmtDay(conflicts[0].first.start)}.{' '}
@@ -110,14 +111,14 @@ export function Dashboard() {
             )}
 
             <section className="stat-row" aria-label="Summary">
-                <Link className="stat-tile" to="/notes"><span className="stat-icon">📝</span><span className="stat-num">{stat(data?.noteCount)}</span><span className="stat-label">Pages</span></Link>
-                <Link className="stat-tile" to="/todos"><span className="stat-icon">☑️</span><span className="stat-num">{stat(todos?.length)}</span><span className="stat-label">Open to-dos</span></Link>
-                <Link className="stat-tile" to="/todos?status=overdue"><span className="stat-icon">⏰</span><span className="stat-num">{stat(todos?.filter((t) => t.is_overdue).length)}</span><span className="stat-label">Overdue</span></Link>
-                <Link className="stat-tile" to="/calendar"><span className="stat-icon">📅</span><span className="stat-num">{stat(data?.calendar.events.length)}</span><span className="stat-label">Events in the next 7 days</span></Link>
+                <Link className="stat-tile" to="/notes"><span className="stat-icon"><FileText /></span><span className="stat-num">{stat(data?.noteCount)}</span><span className="stat-label">Pages</span></Link>
+                <Link className="stat-tile" to="/todos"><span className="stat-icon"><SquareCheckBig /></span><span className="stat-num">{stat(todos?.length)}</span><span className="stat-label">Open to-dos</span></Link>
+                <Link className="stat-tile" to="/todos?status=overdue"><span className="stat-icon overdue"><AlarmClock /></span><span className="stat-num">{stat(todos?.filter((t) => t.is_overdue).length)}</span><span className="stat-label">Overdue</span></Link>
+                <Link className="stat-tile" to="/calendar"><span className="stat-icon"><CalendarDays /></span><span className="stat-num">{stat(data?.calendar.events.length)}</span><span className="stat-label">Events in the next 7 days</span></Link>
             </section>
 
             <section className="dash-section">
-                <h2 className="section-h"><span>🕘 Jump back in</span><Link to="/notes">All pages</Link></h2>
+                <h2 className="section-h"><span><History /> Jump back in</span><Link to="/notes">All pages</Link></h2>
                 <div className="card-row">
                     {!data && !error && [0, 1, 2].map((i) => <div key={i} className="skeleton-card" />)}
                     {data && <RecentPages notes={data.notes} />}
@@ -126,7 +127,7 @@ export function Dashboard() {
 
             <div className="dash-cols">
                 <section className="dash-section">
-                    <h2 className="section-h"><span>📅 Coming up</span><Link to="/calendar">Open calendar</Link></h2>
+                    <h2 className="section-h"><span><CalendarDays /> Coming up</span><Link to="/calendar">Open calendar</Link></h2>
                     <div className="agenda" aria-busy={!data && !error}>
                         {error ? <p className="error">{error}</p>
                             : !data ? <SkeletonRows widths={['70%', '55%', '65%', '45%']} />
@@ -135,7 +136,7 @@ export function Dashboard() {
                 </section>
 
                 <section className="dash-section">
-                    <h2 className="section-h"><span>☑️ To-dos</span><Link to="/todos">All to-dos</Link></h2>
+                    <h2 className="section-h"><span><SquareCheckBig /> To-dos</span><Link to="/todos">All to-dos</Link></h2>
                     <ul className="check-list" aria-busy={!todos && !error}>
                         {!todos && !error && [65, 80, 50].map((w) => <li key={w}><SkeletonRows widths={[w + '%']} /></li>)}
                         {todos && !todos.length && <li className="empty-note">🎉 All done. Nice work!</li>}
@@ -151,7 +152,7 @@ export function Dashboard() {
                         {todos && todos.length > 7 && <li className="more-link"><Link to="/todos">+ {todos.length - 7} more</Link></li>}
                     </ul>
                     <form className="quick-add" autoComplete="off" onSubmit={addTodo}>
-                        <span className="quick-plus">＋</span>
+                        <span className="quick-plus"><Plus /></span>
                         <input ref={quickInput} type="text" maxLength={150} placeholder="Add a to-do and press Enter" aria-label="New to-do"
                             value={newTitle} onChange={(e) => setNewTitle(e.target.value)} />
                     </form>
@@ -166,7 +167,7 @@ function RecentPages({ notes }: { notes: Note[] }) {
     if (!recent.length) {
         return (
             <Link className="page-card empty" to="/notes?new=1">
-                <span className="page-card-icon">＋</span><span className="page-card-title">Create your first page</span>
+                <span className="page-card-icon"><Plus /></span><span className="page-card-title">Create your first page</span>
             </Link>
         );
     }

@@ -5,10 +5,10 @@ export type ThemeChoice = 'system' | 'light' | 'dark';
 
 const KEY = 'noteit.theme';
 const ORDER: ThemeChoice[] = ['system', 'light', 'dark'];
-export const THEME_LABELS: Record<ThemeChoice, [icon: string, label: string]> = {
-    system: ['🖥️', 'Theme: system'],
-    light: ['☀️', 'Theme: light'],
-    dark: ['🌙', 'Theme: dark'],
+export const THEME_LABELS: Record<ThemeChoice, string> = {
+    system: 'Theme: system',
+    light: 'Theme: light',
+    dark: 'Theme: dark',
 };
 
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');

@@ -4,6 +4,7 @@ import { Dialog } from '../components/Dialog';
 import { api } from '../lib/api';
 import { fromLocalInput, toLocalInput } from '../lib/format';
 import type { CalendarEvent, Recurrence } from '../lib/types';
+import { CalendarIcon, Clock, Repeat, Timer, X } from '../components/icons';
 
 /** `event` is set when editing; a new event starts from `start` / `end`. */
 export interface EventDraft {
@@ -97,20 +98,20 @@ function EventForm({ draft, onClose, onSaved, onDelete }: Props & { draft: Event
         <form autoComplete="off" onSubmit={submit}>
             <div className="modal-head">
                 <span className="muted small">{editing ? 'Edit event' : 'New event'}</span>
-                <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}>✕</button>
+                <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}><X /></button>
             </div>
 
             <input id="event-title" className="modal-title" type="text" maxLength={150} required placeholder="Event name" aria-label="Title"
                 autoFocus={!editing} value={form.title} onChange={(e) => set('title', e.target.value)} />
 
             <div className="props">
-                <label className="prop"><span className="prop-name">🕘 Starts</span>
+                <label className="prop"><span className="prop-name"><Clock /> Starts</span>
                     <input type="datetime-local" required value={form.start} onChange={(e) => changeStart(e.target.value)} />
                 </label>
-                <label className="prop"><span className="prop-name">🕔 Ends</span>
+                <label className="prop"><span className="prop-name"><Timer /> Ends</span>
                     <input type="datetime-local" required value={form.end} onChange={(e) => set('end', e.target.value)} />
                 </label>
-                <label className="prop"><span className="prop-name">↻ Repeats</span>
+                <label className="prop"><span className="prop-name"><Repeat /> Repeats</span>
                     <select value={form.recurrence} onChange={(e) => set('recurrence', e.target.value as Recurrence)}>
                         <option value="none">Does not repeat</option>
                         <option value="daily">Daily</option>
@@ -120,13 +121,13 @@ function EventForm({ draft, onClose, onSaved, onDelete }: Props & { draft: Event
                 </label>
                 {form.recurrence !== 'none' && (
                     <div>
-                        <label className="prop"><span className="prop-name">⇥ Every</span>
+                        <label className="prop"><span className="prop-name"><Repeat /> Every</span>
                             <span className="inline-field">
                                 <input type="number" min={1} max={52} value={form.interval} onChange={(e) => set('interval', Number(e.target.value))} />
                                 {' '}<span className="muted">{UNITS[form.recurrence]}</span>
                             </span>
                         </label>
-                        <label className="prop"><span className="prop-name">⏹ Until</span>
+                        <label className="prop"><span className="prop-name"><CalendarIcon /> Until</span>
                             <input type="date" value={form.until} onChange={(e) => set('until', e.target.value)} />
                         </label>
                     </div>

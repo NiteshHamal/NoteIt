@@ -3,6 +3,7 @@ import { useUi } from '../context/UiContext';
 import { useShortcutList } from '../lib/shortcuts';
 import { Keys } from './Bits';
 import { Dialog } from './Dialog';
+import { X } from './icons';
 
 export function ShortcutSheet() {
     const { shortcutsOpen, setShortcutsOpen } = useUi();
@@ -14,7 +15,7 @@ export function ShortcutSheet() {
         <Dialog open={shortcutsOpen} onClose={close} className="modal shortcut-sheet" label="Keyboard shortcuts">
             <div className="modal-head">
                 <strong>Keyboard shortcuts</strong>
-                <button type="button" className="icon-btn" aria-label="Close" onClick={close}>✕</button>
+                <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X /></button>
             </div>
             <div className="shortcut-groups">
                 {groups.map((group) => (

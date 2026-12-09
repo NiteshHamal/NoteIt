@@ -16,6 +16,7 @@ import { capitalize, dayLabel, fmtDateTime, fmtTime, fromLocalInput, toLocalInpu
 import { useShortcuts } from '../lib/shortcuts';
 import type { Item, Page, Priority, Todo } from '../lib/types';
 import { useDocumentTitle } from '../lib/useDocumentTitle';
+import { AlignLeft, ArrowUpRight, CalendarIcon, CircleDot, Flag, History, LayoutGrid, List, Plus, SquareCheckBig, Trash2, Type, X } from '../components/icons';
 
 const PRIORITIES: Priority[] = ['high', 'medium', 'low'];
 const STATUSES = ['all', 'open', 'overdue', 'done'] as const;
@@ -157,7 +158,7 @@ export function Todos() {
     return (
         <>
             <header className="hero">
-                <div className="hero-icon" aria-hidden="true">☑️</div>
+                <div className="hero-icon" aria-hidden="true"><SquareCheckBig /></div>
                 <h1>To-dos</h1>
                 <p className="hero-sub">{summary}</p>
             </header>
@@ -166,7 +167,7 @@ export function Todos() {
                 <div className="seg" role="group" aria-label="View">
                     {(['list', 'board'] as View[]).map((v) => (
                         <button key={v} type="button" className={'seg-btn' + (view === v ? ' active' : '')} aria-pressed={view === v} onClick={() => switchView(v)}>
-                            {v === 'list' ? '☰ List' : '▦ Board'}
+                            {v === 'list' ? <><List /> List</> : <><LayoutGrid /> Board</>}
                         </button>
                     ))}
                 </div>
@@ -189,9 +190,9 @@ export function Todos() {
                     {/* column titles are visual only: every control in a row has its own label */}
                     <div className="db-row db-head" aria-hidden="true">
                         <span className="db-cell c-check" />
-                        <span className="db-cell c-name">Aa&nbsp; Name</span>
-                        <span className="db-cell c-due">📅&nbsp; Due</span>
-                        <span className="db-cell c-pri">◉&nbsp; Priority</span>
+                        <span className="db-cell c-name"><Type /> Name</span>
+                        <span className="db-cell c-due"><CalendarIcon /> Due</span>
+                        <span className="db-cell c-pri"><Flag /> Priority</span>
                         <span className="db-cell c-act" />
                     </div>
                     <div role="list" aria-busy={todos === null}>
@@ -265,7 +266,7 @@ function TodoRow({ todo, onUpdate, onOpen, onDelete }: RowProps) {
                         if (e.key === 'Enter') e.currentTarget.blur();
                         if (e.key === 'Escape') { setTitle(todo.title); window.setTimeout(() => (e.target as HTMLInputElement).blur()); }
                     }} />
-                {todo.description && <span className="has-notes" title="Has notes">≡</span>}
+                {todo.description && <span className="has-notes" title="Has notes"><AlignLeft /></span>}
             </span>
             <span className="db-cell c-due">
                 <input className={'cell-input due-input' + (todo.is_overdue ? ' overdue' : '') + (todo.due_at ? '' : ' empty')} type="datetime-local"
@@ -279,8 +280,8 @@ function TodoRow({ todo, onUpdate, onOpen, onDelete }: RowProps) {
                 </select>
             </span>
             <span className="db-cell c-act">
-                <button type="button" className="icon-btn" title="Open" aria-label={'Open ' + todo.title} onClick={onOpen}>↗</button>
-                <button type="button" className="icon-btn" title="Delete" aria-label={'Delete ' + todo.title} onClick={onDelete}>🗑</button>
+                <button type="button" className="icon-btn" title="Open" aria-label={'Open ' + todo.title} onClick={onOpen}><ArrowUpRight /></button>
+                <button type="button" className="icon-btn" title="Delete" aria-label={'Delete ' + todo.title} onClick={onDelete}><Trash2 /></button>
             </span>
         </div>
     );
@@ -317,7 +318,7 @@ function NewTodoRow({ inputRef, onCreate, onError }: {
 
     return (
         <form className="db-row db-new" autoComplete="off" onSubmit={submit}>
-            <span className="db-cell c-check quick-plus">＋</span>
+            <span className="db-cell c-check quick-plus"><Plus /></span>
             <input ref={inputRef} className="db-cell c-name cell-input" type="text" maxLength={150} placeholder="New to-do" aria-label="New to-do title"
                 value={title} onChange={(e) => setTitle(e.target.value)} />
             <input className={'db-cell c-due cell-input due-input' + (due ? '' : ' empty')} type="datetime-local" aria-label="Due date"
@@ -394,13 +395,13 @@ function Board({ todos, adding, onAdding, onCreate, onUpdate, onMove, onOpen }: 
                                             onChange={(e) => onUpdate(t.id, { is_done: e.target.checked })} />
                                         <span>{t.title}</span>
                                     </div>
-                                    {t.due_at && <div className={'due' + (t.is_overdue ? ' overdue' : '')}>📅 {dueText(t)}</div>}
+                                    {t.due_at && <div className={'due' + (t.is_overdue ? ' overdue' : '')}><CalendarIcon /> {dueText(t)}</div>}
                                     {t.description && <div className="board-card-notes">{t.description.slice(0, 90)}</div>}
                                 </article>
                             ))}
                             {adding === p && <BoardNewCard priority={p} onCreate={onCreate} onDone={() => onAdding(null)} />}
                         </div>
-                        <button type="button" className="board-add" onClick={() => onAdding(p)}>＋ New</button>
+                        <button type="button" className="board-add" onClick={() => onAdding(p)}><Plus /> New</button>
                     </section>
                 );
             })}
@@ -493,7 +494,7 @@ function TodoPeek({ todo, onClose, onUpdate, onDelete }: PeekProps) {
                 <>
                     <div className="peek-top">
                         <span className="muted small">To-do</span>
-                        <button type="button" className="icon-btn" aria-label="Close" onClick={close}>✕</button>
+                        <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X /></button>
                     </div>
                     <div className="peek-body">
                         <div className="peek-title-row">
@@ -508,23 +509,23 @@ function TodoPeek({ todo, onClose, onUpdate, onDelete }: PeekProps) {
                                 onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }} />
                         </div>
                         <div className="props">
-                            <label className="prop"><span className="prop-name">📅 Due</span>
+                            <label className="prop"><span className="prop-name"><CalendarIcon /> Due</span>
                                 <input key={'due' + todo.updated_at} type="datetime-local" defaultValue={todo.due_at ? toLocalInput(todo.due_at) : ''}
                                     onChange={(e) => save({ due_at: fromLocalInput(e.target.value) })} />
                             </label>
-                            <label className="prop"><span className="prop-name">◉ Priority</span>
+                            <label className="prop"><span className="prop-name"><Flag /> Priority</span>
                                 <select className={'p-' + todo.priority} value={todo.priority} onChange={(e) => save({ priority: e.target.value as Priority })}>
                                     <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option>
                                 </select>
                             </label>
-                            <div className="prop"><span className="prop-name">⏱ Status</span>
+                            <div className="prop"><span className="prop-name"><CircleDot /> Status</span>
                                 <span>
                                     {todo.is_done
                                         ? <><span className="pill p-low">Done</span> <span className="muted small">{todo.completed_at ? fmtDateTime(todo.completed_at) : ''}</span></>
                                         : todo.is_overdue ? <span className="pill p-high">Overdue</span> : <span className="pill">Open</span>}
                                 </span>
                             </div>
-                            <div className="prop"><span className="prop-name">🕘 Created</span><span className="muted">{fmtDateTime(todo.created_at)}</span></div>
+                            <div className="prop"><span className="prop-name"><History /> Created</span><span className="muted">{fmtDateTime(todo.created_at)}</span></div>
                         </div>
                         <textarea className="peek-desc" rows={8} maxLength={2000} placeholder="Add notes…" aria-label="Notes" value={description}
                             onChange={(e) => {

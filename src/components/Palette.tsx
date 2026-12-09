@@ -11,9 +11,10 @@ import { dayKey, fmtDateTime, fmtDay } from '../lib/format';
 import { cycleTheme } from '../lib/theme';
 import type { Item, SearchResults } from '../lib/types';
 import { Dialog } from './Dialog';
+import { CalendarDays, CalendarPlus, FilePlus, FileText, House, Keyboard, ListPlus, Search, Square, SquareCheckBig, SunMoon } from './icons';
 
 interface Entry {
-    icon: string;
+    icon: ReactNode;
     title: string;
     meta?: string;
     href?: string;
@@ -30,15 +31,15 @@ interface Group {
 function useActions(): Entry[] {
     const { setShortcutsOpen } = useUi();
     return [
-        { icon: '📝', title: 'New page', meta: 'Notes', href: '/notes?new=1', words: 'new page note create add' },
-        { icon: '☑️', title: 'New to-do', meta: 'To-dos', href: '/todos?new=1', words: 'new todo task create add' },
-        { icon: '📅', title: 'New event', meta: 'Calendar', href: '/calendar?new=1', words: 'new event meeting create add' },
-        { icon: '🏠', title: 'Go to Dashboard', href: '/dashboard', words: 'home dashboard' },
-        { icon: '📝', title: 'Go to Notes', href: '/notes', words: 'notes pages' },
-        { icon: '☑️', title: 'Go to To-dos', href: '/todos', words: 'todos tasks' },
-        { icon: '📅', title: 'Go to Calendar', href: '/calendar', words: 'calendar events' },
-        { icon: '⌨️', title: 'Keyboard shortcuts', meta: '?', run: () => setShortcutsOpen(true), words: 'keyboard shortcuts keys help' },
-        { icon: '🌓', title: 'Change theme', meta: 'System / light / dark', run: cycleTheme, words: 'theme dark light mode' },
+        { icon: <FilePlus />, title: 'New page', meta: 'Notes', href: '/notes?new=1', words: 'new page note create add' },
+        { icon: <ListPlus />, title: 'New to-do', meta: 'To-dos', href: '/todos?new=1', words: 'new todo task create add' },
+        { icon: <CalendarPlus />, title: 'New event', meta: 'Calendar', href: '/calendar?new=1', words: 'new event meeting create add' },
+        { icon: <House />, title: 'Go to Dashboard', href: '/dashboard', words: 'home dashboard' },
+        { icon: <FileText />, title: 'Go to Notes', href: '/notes', words: 'notes pages' },
+        { icon: <SquareCheckBig />, title: 'Go to To-dos', href: '/todos', words: 'todos tasks' },
+        { icon: <CalendarDays />, title: 'Go to Calendar', href: '/calendar', words: 'calendar events' },
+        { icon: <Keyboard />, title: 'Keyboard shortcuts', meta: '?', run: () => setShortcutsOpen(true), words: 'keyboard shortcuts keys help' },
+        { icon: <SunMoon />, title: 'Change theme', meta: 'System / light / dark', run: cycleTheme, words: 'theme dark light mode' },
     ];
 }
 
@@ -93,8 +94,8 @@ function PaletteBody({ close }: { close: () => void }) {
                     error: '',
                     groups: [
                         { label: 'Pages', items: data.notes.map((n) => ({ icon: n.icon || '📄', title: n.title || 'Untitled', meta: 'edited ' + fmtDay(n.updated_at), href: '/notes/' + n.id })) },
-                        { label: 'To-dos', items: data.todos.map((t) => ({ icon: t.is_done ? '☑️' : '⬜', title: t.title, done: t.is_done, meta: t.due_at ? 'due ' + fmtDateTime(t.due_at) : '', href: '/todos?open=' + t.id })) },
-                        { label: 'Events', items: data.events.map((e) => ({ icon: '📅', title: e.title, meta: fmtDateTime(e.starts_at) + (e.recurrence !== 'none' ? ' ↻' : ''), href: `/calendar?date=${dayKey(new Date(e.starts_at))}&event=${e.id}` })) },
+                        { label: 'To-dos', items: data.todos.map((t) => ({ icon: t.is_done ? <SquareCheckBig /> : <Square />, title: t.title, done: t.is_done, meta: t.due_at ? 'due ' + fmtDateTime(t.due_at) : '', href: '/todos?open=' + t.id })) },
+                        { label: 'Events', items: data.events.map((e) => ({ icon: <CalendarDays />, title: e.title, meta: fmtDateTime(e.starts_at) + (e.recurrence !== 'none' ? ' ↻' : ''), href: `/calendar?date=${dayKey(new Date(e.starts_at))}&event=${e.id}` })) },
                     ],
                 });
             } catch (failure) {
@@ -138,7 +139,7 @@ function PaletteBody({ close }: { close: () => void }) {
     return (
         <>
             <div className="palette-input">
-                <span aria-hidden="true">🔍</span>
+                <span className="palette-search-icon" aria-hidden="true"><Search /></span>
                 <input
                     type="text"
                     autoFocus

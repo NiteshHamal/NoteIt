@@ -12,6 +12,7 @@ import { handleShortcutKey, isMac, useShortcuts } from '../lib/shortcuts';
 import { cycleTheme, THEME_LABELS, useTheme } from '../lib/theme';
 import { Palette } from './Palette';
 import { ShortcutSheet } from './ShortcutSheet';
+import { CalendarDays, ChevronsLeft, FileText, House, Menu, Monitor, Moon, Search, SquareCheckBig, Sun } from './icons';
 
 const SidebarSlotContext = createContext<HTMLElement | null>(null);
 
@@ -22,11 +23,13 @@ export function SidebarSlot({ children }: { children: ReactNode }) {
 }
 
 const NAV = [
-    { to: '/dashboard', icon: '🏠', label: 'Dashboard' },
-    { to: '/notes', icon: '📝', label: 'Notes' },
-    { to: '/todos', icon: '☑️', label: 'To-dos' },
-    { to: '/calendar', icon: '📅', label: 'Calendar' },
+    { to: '/dashboard', Icon: House, label: 'Dashboard' },
+    { to: '/notes', Icon: FileText, label: 'Notes' },
+    { to: '/todos', Icon: SquareCheckBig, label: 'To-dos' },
+    { to: '/calendar', Icon: CalendarDays, label: 'Calendar' },
 ];
+
+const THEME_ICONS = { system: Monitor, light: Sun, dark: Moon };
 
 export function AppLayout() {
     const user = useUser();
@@ -81,7 +84,8 @@ export function AppLayout() {
         { keys: 'g c', label: 'Go to Calendar', run: () => navigate('/calendar'), group: 'Anywhere' },
     ]);
 
-    const [themeIcon, themeLabel] = THEME_LABELS[theme];
+    const themeLabel = THEME_LABELS[theme];
+    const ThemeIcon = THEME_ICONS[theme];
 
     return (
         <>
@@ -91,16 +95,16 @@ export function AppLayout() {
                     <Link className="brand" to="/dashboard">
                         <img className="brand-logo" src="/favicon.svg" alt="" width="24" height="24" /> NoteIt
                     </Link>
-                    <button type="button" className="icon-btn sb-close" aria-label="Close sidebar" onClick={() => setSidebarOpen(false)}>«</button>
+                    <button type="button" className="icon-btn sb-close" aria-label="Close sidebar" onClick={() => setSidebarOpen(false)}><ChevronsLeft /></button>
                 </div>
 
                 <nav className="sb-nav">
                     <button type="button" className="sb-search-btn" onClick={() => setPaletteOpen(true)}>
-                        <span className="ico" aria-hidden="true">🔍</span> Search <kbd className="kbd">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
+                        <span className="ico" aria-hidden="true"><Search /></span> Search <kbd className="kbd">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
                     </button>
                     {NAV.map((item) => (
                         <NavLink key={item.to} to={item.to}>
-                            <span className="ico" aria-hidden="true">{item.icon}</span> {item.label}
+                            <span className="ico" aria-hidden="true"><item.Icon /></span> {item.label}
                         </NavLink>
                     ))}
                 </nav>
@@ -111,7 +115,7 @@ export function AppLayout() {
                     <span className="avatar" aria-hidden="true">{user.name.charAt(0).toUpperCase()}</span>
                     <span className="sb-user" title={user.email}>{user.name}</span>
                     <button type="button" className="icon-btn" aria-label={themeLabel} title={themeLabel + ' (click to change)'} onClick={cycleTheme}>
-                        {themeIcon}
+                        <ThemeIcon />
                     </button>
                     <button type="button" className="btn small ghost" onClick={() => logout().then(() => navigate('/login'))}>Log out</button>
                 </div>
@@ -122,7 +126,7 @@ export function AppLayout() {
                 <div className="offline-banner" role="status" hidden={!offline}>
                     You’re offline. Showing the copies saved on this device; changes can’t be saved until you’re back online.
                 </div>
-                <button type="button" className="icon-btn sb-open" aria-label="Open sidebar" onClick={() => setSidebarOpen(true)}>☰</button>
+                <button type="button" className="icon-btn sb-open" aria-label="Open sidebar" onClick={() => setSidebarOpen(true)}><Menu /></button>
                 <main id="main-content" tabIndex={-1} className={mainClass}>
                     <SidebarSlotContext.Provider value={slot}>
                         <Outlet />

@@ -14,6 +14,7 @@ import { useShortcuts } from '../lib/shortcuts';
 import type { CalendarEvent, CalendarWindow, Item, Occurrence, Todo } from '../lib/types';
 import { EventDialog, type EventDraft } from './EventDialog';
 import { useDocumentTitle } from '../lib/useDocumentTitle';
+import { ChevronLeft, ChevronRight, Plus, TriangleAlert } from '../components/icons';
 
 const MAX_PER_DAY = 3;
 const HOUR_PX = 48;
@@ -690,8 +691,8 @@ export function Calendar() {
                 <h1 className="cal-title">{title}</h1>
                 <div className="cal-controls">
                     <button type="button" className="btn small" onClick={goToday}>Today</button>
-                    <button type="button" className="icon-btn nav-btn" aria-label="Previous" onClick={() => step(-1)}>‹</button>
-                    <button type="button" className="icon-btn nav-btn" aria-label="Next" onClick={() => step(1)}>›</button>
+                    <button type="button" className="icon-btn nav-btn" aria-label="Previous" onClick={() => step(-1)}><ChevronLeft /></button>
+                    <button type="button" className="icon-btn nav-btn" aria-label="Next" onClick={() => step(1)}><ChevronRight /></button>
                     <div className="seg" role="group" aria-label="View">
                         {VIEWS.map((v) => (
                             <button key={v} type="button" className={'seg-btn' + (view === v ? ' active' : '')} aria-pressed={view === v}
@@ -700,13 +701,13 @@ export function Calendar() {
                             </button>
                         ))}
                     </div>
-                    <button type="button" className="btn primary small" onClick={newEvent}>＋ New event</button>
+                    <button type="button" className="btn primary small" onClick={newEvent}><Plus /> New event</button>
                 </div>
             </header>
 
             {conflicts.length > 0 && (
                 <div className="callout warn">
-                    <span className="callout-icon">⚠️</span>
+                    <span className="callout-icon"><TriangleAlert /></span>
                     <div>
                         <strong>{conflicts.length} clash{conflicts.length === 1 ? '' : 'es'} in this {view === 'week' ? 'week' : 'month'}</strong>
                         <ul className="clash-list">
