@@ -856,8 +856,13 @@ body.guest { display: grid; place-items: center; min-height: 100vh; background: 
 .toast {
     position: fixed; bottom: 1.25rem; left: 50%; transform: translateX(-50%);
     background: var(--toast-bg); color: #fff; padding: .55rem 1rem; border-radius: 6px; z-index: 80; font-size: .9rem;
-    box-shadow: var(--shadow);
+    box-shadow: var(--shadow); display: flex; align-items: center; gap: .75rem; max-width: calc(100vw - 2rem);
 }
+.toast-action {
+    border: 0; background: transparent; color: #8cc4ff; font: inherit; font-weight: 600; cursor: pointer;
+    padding: .15rem .4rem; margin: -.15rem -.4rem -.15rem 0; border-radius: 4px; flex: none;
+}
+.toast-action:hover { background: rgba(255, 255, 255, .12); }
 
 @media (max-width: 700px) {
     .hero h1 { font-size: 1.85rem; overflow-wrap: anywhere; }

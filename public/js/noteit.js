@@ -65,7 +65,7 @@
         get: (path) => request('GET', path),
         post: (path, body) => request('POST', path, body),
         patch: (path, body, options) => request('PATCH', path, body, options),
-        del: (path) => request('DELETE', path),
+        del: (path, options) => request('DELETE', path, undefined, options),
     };
 
     /** Build a query string, skipping empty values. */
@@ -150,14 +150,59 @@
     }
 
     let toastTimer = null;
-    function toast(message) {
+    /** Short message at the bottom of the page, optionally with one action button (e.g. Undo). */
+    function toast(message, action, ms = 2500) {
         const node = document.getElementById('toast');
         if (!node) return;
         node.textContent = message;
+        if (action) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'toast-action';
+            button.textContent = action.label;
+            button.addEventListener('click', () => { node.hidden = true; action.onClick(); });
+            node.append(' ', button);
+        }
         node.hidden = false;
         clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => { node.hidden = true; }, 2500);
+        toastTimer = setTimeout(() => { node.hidden = true; }, ms);
     }
+
+    /**
+     * Delete with Undo instead of "Are you sure?": the item disappears at once and the real request is
+     * sent after a few seconds, unless Undo is pressed. Leaving the page sends it straight away (keepalive).
+     *   undoable('Deleted "x"', { commit: (keepalive) => api.del(…, { keepalive }), undo: () => … })
+     */
+    const pendingDeletes = new Set();
+    function undoable(message, { commit, undo }, ms = 6000) {
+        let settled = false;
+        const job = {
+            run(keepalive) {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                pendingDeletes.delete(job);
+                Promise.resolve(commit(keepalive)).catch((error) => {
+                    undo();
+                    toast(error.message || 'Could not delete.');
+                });
+            },
+        };
+        const timer = setTimeout(() => job.run(false), ms);
+        pendingDeletes.add(job);
+        toast(message, {
+            label: 'Undo',
+            onClick() {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                pendingDeletes.delete(job);
+                undo();
+                toast('Restored');
+            },
+        }, ms);
+    }
+    window.addEventListener('pagehide', () => pendingDeletes.forEach((job) => job.run(true)));
 
     function debounce(fn, ms) {
         let timer;
@@ -202,5 +247,5 @@
     });
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', applyTheme); else applyTheme();
 
-    global.NoteIt = { api, ApiError, qs, esc, pad, dayKey, toLocalInput, fromLocalInput, fmtTime, fmtDay, fmtDateTime, fmtRelative, dayLabel, colorFor, priorityPill, toast, debounce };
+    global.NoteIt = { api, ApiError, qs, esc, pad, dayKey, toLocalInput, fromLocalInput, fmtTime, fmtDay, fmtDateTime, fmtRelative, dayLabel, colorFor, priorityPill, toast, undoable, debounce };
 })(window);

@@ -6,7 +6,7 @@
 (function () {
     'use strict';
 
-    const { api, qs, esc, dayKey, dayLabel, toLocalInput, fromLocalInput, fmtTime, fmtDay, colorFor, toast } = NoteIt;
+    const { api, qs, esc, dayKey, dayLabel, toLocalInput, fromLocalInput, fmtTime, fmtDay, colorFor, toast, undoable } = NoteIt;
     const $ = (id) => document.getElementById(id);
 
     const MAX_PER_DAY = 3;
@@ -21,7 +21,9 @@
     let view = VIEWS.includes(saved) ? saved : (narrow.matches ? 'agenda' : 'month');
     let focus = startOfDay(new Date());     // the date the view is built around
     let highlight = null;                   // a day key to highlight (from the URL hash)
-    let data = { events: [], todos: [], conflicts: [] };
+    let loaded = { events: [], todos: [], conflicts: [] }; // last API answer
+    let data = loaded;                                       // what is shown (minus events waiting to be deleted)
+    const hiddenEvents = new Set();                          // deleted, waiting for the Undo window to pass
     let clashKeys = new Set();
     let editingId = null;
 
@@ -70,8 +72,7 @@
         renderTitle();
         try {
             const response = await api.get('/calendar' + qs({ from: from.toISOString(), to: to.toISOString() }));
-            data = response.data;
-            clashKeys = new Set(data.conflicts.flatMap((c) => [occKey(c.first), occKey(c.second)]));
+            loaded = response.data;
             showError('');
         } catch (error) {
             showError(error.message);
@@ -284,6 +285,13 @@
 
     let scrolledWeek = false;
     function render() {
+        const visible = (id) => !hiddenEvents.has(id);
+        data = {
+            ...loaded,
+            events: loaded.events.filter((o) => visible(o.event_id)),
+            conflicts: loaded.conflicts.filter((c) => visible(c.first.event_id) && visible(c.second.event_id)),
+        };
+        clashKeys = new Set(data.conflicts.flatMap((c) => [occKey(c.first), occKey(c.second)]));
         renderTitle();
         $('cal-month').hidden = view !== 'month';
         $('cal-week').hidden = view !== 'week';
@@ -403,17 +411,22 @@
         }
     });
 
-    $('event-delete').addEventListener('click', async () => {
+    $('event-delete').addEventListener('click', () => {
+        if (!editingId) return;
+        const id = editingId;
         const series = $('event-recurrence').value !== 'none';
-        if (!editingId || !confirm('Delete this event' + (series ? ' and every repeat' : '') + '?')) return;
-        try {
-            await api.del('/events/' + editingId);
-            dialog.close();
-            toast('Event deleted');
-            await load();
-        } catch (error) {
-            formError(error.message);
-        }
+        const name = $('event-title').value.trim() || 'event';
+        dialog.close();
+        hiddenEvents.add(id);
+        render();
+        undoable(`Deleted "${name}"${series ? ' and every repeat' : ''}`, {
+            commit: async (keepalive) => {
+                await api.del('/events/' + id, { keepalive });
+                hiddenEvents.delete(id);
+                if (!keepalive) await load();
+            },
+            undo: () => { hiddenEvents.delete(id); render(); },
+        });
     });
 
     $('event-recurrence').addEventListener('change', syncRecurrenceFields);

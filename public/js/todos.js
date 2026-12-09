@@ -8,7 +8,7 @@
 (function () {
     'use strict';
 
-    const { api, qs, esc, toast, debounce, dayLabel, fmtTime, fmtDateTime, toLocalInput, fromLocalInput, priorityPill } = NoteIt;
+    const { api, qs, esc, toast, undoable, debounce, dayLabel, fmtTime, fmtDateTime, toLocalInput, fromLocalInput, priorityPill } = NoteIt;
     const $ = (id) => document.getElementById(id);
 
     const PRIORITIES = ['high', 'medium', 'low'];
@@ -68,15 +68,18 @@
         return response.data;
     }
 
-    async function remove(id) {
-        try {
-            await api.del('/todos/' + id);
-            todos = todos.filter((t) => t.id !== id);
-            render();
-            toast('To-do deleted');
-        } catch (error) {
-            toast(error.message);
-        }
+    function remove(id) {
+        const index = todos.findIndex((t) => t.id === id);
+        if (index < 0) return;
+        const [todo] = todos.splice(index, 1);
+        render();
+        undoable(`Deleted "${todo.title}"`, {
+            commit: (keepalive) => api.del('/todos/' + id, { keepalive }),
+            undo: () => {
+                todos.splice(Math.min(index, todos.length), 0, todo);
+                render();
+            },
+        });
     }
 
     function showError(message) {
@@ -366,7 +369,6 @@
 
     $('peek-delete').addEventListener('click', () => {
         const id = peekId;
-        if (!confirm('Delete this to-do?')) return;
         peek.close();
         remove(id);
     });

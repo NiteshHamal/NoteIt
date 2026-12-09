@@ -7,7 +7,7 @@
 (function () {
     'use strict';
 
-    const { api, esc, toast, debounce, fmtDateTime } = NoteIt;
+    const { api, esc, toast, undoable, debounce, fmtDateTime } = NoteIt;
     const $ = (id) => document.getElementById(id);
 
     const DEFAULT_ICON = '📄';
@@ -518,31 +518,35 @@
     });
 
     async function deletePage() {
-        const ids = descendantIds(current.id);
-        const message = ids.length
-            ? `Delete "${titleOf(current)}" and its ${ids.length} sub-page${ids.length === 1 ? '' : 's'}?`
-            : `Delete "${titleOf(current)}"?`;
-        if (!confirm(message)) return;
-
         const note = current;
-        dirty = null;
-        clearTimeout(saveTimer);
-        await queue;
-        try {
-            await api.del('/notes/' + note.id);
-            [note.id, ...ids].forEach((id) => { pages.delete(id); expanded.delete(id); });
-            saveExpanded();
-            toast('Page deleted');
-            current = null;
-            const next = pages.get(note.parent_id) || childrenOf(null)[0];
-            if (next) go(next.id);
-            else {
-                history.replaceState(null, '', location.pathname);
-                showEmpty();
-            }
-        } catch (error) {
-            toast(error.message);
+        const ids = [note.id, ...descendantIds(note.id)];
+        const message = ids.length > 1
+            ? `Deleted "${titleOf(note)}" and ${ids.length - 1} sub-page${ids.length === 2 ? '' : 's'}`
+            : `Deleted "${titleOf(note)}"`;
+
+        // finish any pending save first, then hide the page (and its sub-pages) until the delete is final
+        await flush();
+        const removed = ids.map((id) => pages.get(id)).filter(Boolean);
+        const wasExpanded = ids.filter((id) => expanded.has(id));
+        ids.forEach((id) => { pages.delete(id); expanded.delete(id); });
+        saveExpanded();
+        current = null;
+        const next = pages.get(note.parent_id) || childrenOf(null)[0];
+        if (next) go(next.id);
+        else {
+            history.replaceState(null, '', location.pathname);
+            showEmpty();
         }
+
+        undoable(message, {
+            commit: (keepalive) => api.del('/notes/' + note.id, { keepalive }),
+            undo: () => {
+                removed.forEach((page) => pages.set(page.id, page));
+                wasExpanded.forEach((id) => expanded.add(id));
+                saveExpanded();
+                go(note.id);
+            },
+        });
     }
 
     // ---- popovers ----------------------------------------------------------------------------
