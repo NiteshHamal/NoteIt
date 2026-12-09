@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { colorFor, dayKey, dayLabel, fmtDue, fmtRelative, fmtShortTime, fmtTime, fromLocalInput, parseDayKey, toLocalInput } from './format';
+import { colorFor, countWords, readingMinutes, dayKey, dayLabel, fmtDue, fmtRelative, fmtShortTime, fmtTime, fromLocalInput, parseDayKey, toLocalInput } from './format';
 
 describe('day keys', () => {
     it('formats and parses local calendar days', () => {
@@ -62,5 +62,19 @@ describe('due dates', () => {
         expect(plain(fmtDue(new Date(2026, 11, 9, 14), 'en-US', today))).toBe('Today · 2 PM');
         expect(plain(fmtDue(new Date(2026, 11, 7, 9, 30), 'en-US', today))).toBe('Mon, Dec 7 · 9:30 AM');
         expect(plain(fmtDue(new Date(2026, 11, 7, 14), 'en-GB', today))).toBe('Mon 7 Dec · 14:00');
+    });
+});
+
+describe('word count', () => {
+    it('counts words, not Markdown', () => {
+        expect(countWords('')).toBe(0);
+        expect(countWords('# Trip to Japan\n\nPlan the **route** and book [hotels](https://example.com/x).')).toBe(9);
+        expect(countWords('- [ ] buy tickets\n- [x] pack\n> a quote here\n```js\nlet x = 1;\n```')).toBe(9);
+        expect(countWords("It's well-known — 3.5 times")).toBe(4);
+    });
+    it('rounds reading time', () => {
+        expect(readingMinutes(0)).toBe(0);
+        expect(readingMinutes(30)).toBe(1);
+        expect(readingMinutes(1100)).toBe(5);
     });
 });

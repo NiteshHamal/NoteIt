@@ -14,7 +14,7 @@ import { Popover } from '../components/Popover';
 import { useUi } from '../context/UiContext';
 import { NoteEditor, type NoteEditorInstance } from '../editor/editor.js';
 import { api } from '../lib/api';
-import { fmtDateTime } from '../lib/format';
+import { countWords, fmtDateTime, fmtRelative, readingMinutes } from '../lib/format';
 import { useShortcuts } from '../lib/shortcuts';
 import type { Item, Note, Page } from '../lib/types';
 import { ArrowDown, ArrowUp, Copy, CornerDownRight, CornerLeftUp, Ellipsis, FilePlus, ImageIcon, PenLine, Plus, Shuffle, Smile, Star, Trash2 } from '../components/icons';
@@ -104,6 +104,11 @@ export function Notes() {
     const [menu, setMenu] = useState<Menu>(null);
     const [moveQuery, setMoveQuery] = useState('');
     const [tagText, setTagText] = useState('');
+    // word count while typing (for the open page); otherwise it is counted from the saved text
+    const [liveWords, setLiveWords] = useState<{ id: number; count: number } | null>(null);
+    // "Edited 5 min ago" moves on by itself
+    const [now, setNow] = useState(() => Date.now());
+    const wordTimer = useRef<number | undefined>(undefined);
 
     const titleRef = useRef<HTMLHeadingElement>(null);
     const editorRoot = useRef<HTMLDivElement>(null);
@@ -133,6 +138,11 @@ export function Notes() {
     useEffect(() => {
         localStorage.setItem(EXPANDED_KEY, JSON.stringify([...expanded]));
     }, [expanded]);
+
+    useEffect(() => {
+        const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+        return () => window.clearInterval(timer);
+    }, []);
 
     // ---- saving -------------------------------------------------------------------------
 
@@ -192,7 +202,14 @@ export function Notes() {
     useEffect(() => {
         const instance = NoteEditor(editorRoot.current!, {
             slashMenu: slashMenu.current!,
-            onChange: () => markDirty('body'),
+            onChange: () => {
+                markDirty('body');
+                window.clearTimeout(wordTimer.current);
+                wordTimer.current = window.setTimeout(() => {
+                    const id = currentRef.current;
+                    if (id !== null && editor.current) setLiveWords({ id, count: countWords(editor.current.getMarkdown()) });
+                }, 400);
+            },
             onExitTop: () => titleRef.current && placeCaretAtEnd(titleRef.current),
         });
         editor.current = instance;
@@ -531,6 +548,7 @@ export function Notes() {
     const allTags = [...new Set([...pages.values()].flatMap((n) => n.tags ?? []))].sort();
     const kids = current ? childrenOf(pages, current.id) : [];
     const saveLabel = { saving: 'Saving…', saved: 'Saved', error: 'Not saved – click to retry', idle: '' }[saveState];
+    const words = current ? (liveWords?.id === current.id ? liveWords.count : countWords(current.body ?? '')) : 0;
 
     return (
         <>
@@ -570,6 +588,13 @@ export function Notes() {
                         </Fragment>
                     ))}
                 </nav>
+                {current && (
+                    <span className="page-info" title={'Created ' + fmtDateTime(current.created_at) + ' · Last edited ' + fmtDateTime(current.updated_at)}>
+                        {words.toLocaleString()} word{words === 1 ? '' : 's'}
+                        {words > 0 && <span className="page-info-extra"> · {readingMinutes(words)} min read</span>}
+                        <span className="page-info-extra"> · Edited {fmtRelative(current.updated_at, now)}</span>
+                    </span>
+                )}
                 <span className={'save-status ' + saveState} aria-live="polite" title={saveState === 'error' ? saveError : ''}
                     onClick={() => { if (failed.current) flush(); }}>{saveLabel}</span>
                 {current && (

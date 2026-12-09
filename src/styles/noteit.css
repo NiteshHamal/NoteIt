@@ -296,6 +296,9 @@ body.app { display: flex; min-height: 100vh; }
 .crumb:hover { background: var(--hover); }
 .crumb-sep { color: var(--faint); }
 .save-status { font-size: .8rem; color: var(--faint); margin-right: .35rem; white-space: nowrap; }
+.page-info { font-size: .8rem; color: var(--faint); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.page-info + .save-status:not(:empty)::before { content: "·"; margin-right: .35rem; }
+@media (max-width: 700px) { .page-info-extra { display: none; } }
 .save-status.error { color: var(--danger); cursor: pointer; text-decoration: underline; }
 
 @media (max-width: 900px) { .page-bar { padding-left: 3.2rem; } }

@@ -77,6 +77,20 @@ export function dayLabel(date: Date, today: Date = new Date(), locale?: string):
     return date.toLocaleDateString(locale ?? [], { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
+/** Words in a page's Markdown, not counting formatting marks, link addresses or code-fence lines. */
+export function countWords(markdown: string): number {
+    const text = markdown
+        .replace(/^```.*$/gm, ' ')                 // code fence lines
+        .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1') // [text](url) -> text
+        .replace(/^\s*(?:[-*+]|\d+\.)\s+\[[ xX]\]\s+/gm, ' ') // to-do boxes
+        .replace(/[#>*_`~|]+/g, ' ')               // other marks
+        .replace(/(^|\s)[-–—]+(?=\s|$)/g, ' ');   // dashes on their own (list markers, rules), not in words
+    return (text.match(/[\p{L}\p{N}][\p{L}\p{N}'’.-]*/gu) ?? []).length;
+}
+
+/** Minutes to read, at about 220 words a minute (at least 1 for any text). */
+export const readingMinutes = (words: number): number => (words ? Math.max(1, Math.round(words / 220)) : 0);
+
 /** Stable soft colour for an event, so every occurrence of a series looks the same. */
 const COLORS = ['blue', 'purple', 'green', 'orange', 'pink', 'teal', 'brown', 'red'];
 export function colorFor(id: number): string {
