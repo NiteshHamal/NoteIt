@@ -22,6 +22,7 @@ const MAX_PER_DAY = 3;
 const HOUR_PX = 48;
 const SNAP_MIN = 15;
 const VIEW_KEY = 'noteit.calView';
+const TIP_KEY = 'noteit.calTipSeen';
 const VIEWS = ['month', 'week', 'agenda'] as const;
 type View = typeof VIEWS[number];
 
@@ -292,7 +293,18 @@ export function Calendar() {
         { keys: 'w', label: 'Week view', run: () => setView('week'), group: 'Calendar' },
         { keys: 'l', label: 'List view', run: () => setView('agenda'), group: 'Calendar' },
         { keys: 'Escape', label: 'Cancel a drag', run: null, group: 'Calendar' },
+        { keys: 'Click', label: 'Add an event on a day or a time slot', run: null, group: 'Calendar, with the mouse' },
+        { keys: 'Drag', label: 'Move an event (in week view, drag its bottom edge to change its length)', run: null, group: 'Calendar, with the mouse' },
     ]);
+
+    // The how-to line shows until it is dismissed once; after that it lives in the ? sheet.
+    const [tipSeen, setTipSeen] = useState(() => {
+        try { return localStorage.getItem(TIP_KEY) === '1'; } catch { return true; }
+    });
+    function dismissTip() {
+        setTipSeen(true);
+        try { localStorage.setItem(TIP_KEY, '1'); } catch { /* private mode: hidden for this visit */ }
+    }
 
     /** Phone month grid: the bars are too small to aim at, so any tap in a day opens that day in the list. */
     function openDayInList(key: string) {
@@ -754,9 +766,13 @@ export function Calendar() {
 
             {view === 'month' ? renderMonth() : view === 'week' ? renderWeek() : renderAgenda()}
 
-            <p className="cal-hint muted small">
-                Click a day or a time slot to add an event · click an event to edit it, drag it to move it (or its bottom edge in week view to change its length) · <TodoMark /> is a to-do due that day
-            </p>
+            {!tipSeen && (
+                <p className="cal-hint muted small">
+                    Tip: click a day or a time slot to add an event, drag an event to move it; <TodoMark /> is a to-do due that day.
+                    Press <kbd className="kbd">?</kbd> to see this again.{' '}
+                    <button type="button" className="link-btn" onClick={dismissTip}>Got it</button>
+                </p>
+            )}
 
             {ghost && drag && (
                 <span className={`ev c-${colorFor(ghost.event_id)} drag-ghost`} style={{ left: drag.x - 12, top: drag.y - 10, width: drag.width }} aria-hidden="true">
