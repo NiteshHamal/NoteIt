@@ -38,6 +38,17 @@ export function fmtShortTime(iso: string | Date, locale?: string): string {
     return get('hour') + (get('minute') === '00' ? '' : ':' + get('minute')) + period.charAt(0).toLowerCase();
 }
 
+/** A due date as people say it: "Today · 2 PM", "Mon, Dec 7 · 9:30 AM". */
+export function fmtDue(iso: string | Date, locale?: string, today: Date = new Date()): string {
+    const date = new Date(iso);
+    const parts = new Intl.DateTimeFormat(locale ?? [], { hour: 'numeric', minute: '2-digit' }).formatToParts(date);
+    const time = parts.some((p) => p.type === 'dayPeriod') && date.getMinutes() === 0
+        ? parts.filter((p) => p.type !== 'minute' && !(p.type === 'literal' && p.value === ':')).map((p) => p.value).join('')
+        : fmtTime(date, locale);
+    const day = dayLabel(date, today, locale);
+    return day + ' · ' + time;
+}
+
 export function fmtDay(iso: string | Date): string {
     return new Date(iso).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
 }
@@ -57,13 +68,13 @@ export function fmtRelative(iso: string, now: number = Date.now()): string {
 }
 
 /** "Today", "Tomorrow", "Yesterday" or "Fri, 4 Dec" for a Date. */
-export function dayLabel(date: Date, today: Date = new Date()): string {
+export function dayLabel(date: Date, today: Date = new Date(), locale?: string): string {
     const key = dayKey(date);
     const offset = (d: number) => dayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() + d));
     if (key === offset(0)) return 'Today';
     if (key === offset(1)) return 'Tomorrow';
     if (key === offset(-1)) return 'Yesterday';
-    return date.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+    return date.toLocaleDateString(locale ?? [], { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
 /** Stable soft colour for an event, so every occurrence of a series looks the same. */

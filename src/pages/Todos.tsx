@@ -12,7 +12,7 @@ import { Dialog } from '../components/Dialog';
 import { PriorityPill, SkeletonRows } from '../components/Bits';
 import { useUi } from '../context/UiContext';
 import { api, qs } from '../lib/api';
-import { capitalize, dayLabel, fmtDateTime, fmtTime, fromLocalInput, toLocalInput } from '../lib/format';
+import { capitalize, fmtDateTime, fmtDue, fromLocalInput, toLocalInput } from '../lib/format';
 import { useShortcuts } from '../lib/shortcuts';
 import type { Item, Page, Priority, Todo } from '../lib/types';
 import { useDocumentTitle } from '../lib/useDocumentTitle';
@@ -36,7 +36,7 @@ function sorted(list: Todo[]): Todo[] {
 const matchesStatus = (t: Todo, s: Status) =>
     s === 'all' || (s === 'open' && !t.is_done) || (s === 'done' && t.is_done) || (s === 'overdue' && t.is_overdue);
 
-const dueText = (todo: Todo) => (todo.due_at ? dayLabel(new Date(todo.due_at)) + ' ' + fmtTime(todo.due_at) : '');
+const dueText = (todo: Todo) => (todo.due_at ? fmtDue(todo.due_at) : '');
 
 export function Todos() {
     useDocumentTitle('To-dos');
@@ -270,9 +270,7 @@ function TodoRow({ todo, onUpdate, onOpen, onDelete }: RowProps) {
                 {todo.description && <span className="has-notes" title="Has notes"><AlignLeft /></span>}
             </span>
             <span className="db-cell c-due">
-                <input className={'cell-input due-input' + (todo.is_overdue ? ' overdue' : '') + (todo.due_at ? '' : ' empty')} type="datetime-local"
-                    defaultValue={todo.due_at ? toLocalInput(todo.due_at) : ''} aria-label="Due date" title={dueText(todo)}
-                    onChange={(e) => onUpdate(todo.id, { due_at: fromLocalInput(e.target.value) })} />
+                <DueCell todo={todo} onChange={(due_at) => onUpdate(todo.id, { due_at })} />
             </span>
             <span className="db-cell c-pri">
                 <select className={'cell-input pri-select p-' + todo.priority} aria-label="Priority" value={todo.priority}
@@ -285,6 +283,45 @@ function TodoRow({ todo, onUpdate, onOpen, onDelete }: RowProps) {
                 <button type="button" className="icon-btn" title="Delete" aria-label={'Delete ' + todo.title} onClick={onDelete}><Trash2 /></button>
             </span>
         </div>
+    );
+}
+
+/** The due date as text ("Mon, Dec 7 · 2 PM", red when overdue); click it to pick a new one, saved when the field is left. */
+function DueCell({ todo, onChange }: { todo: Todo; onChange: (due: string | null) => void }) {
+    const [editing, setEditing] = useState(false);
+    const input = useRef<HTMLInputElement>(null);
+
+    useEffect(() => {
+        const el = input.current;
+        if (!editing || !el) return;
+        el.focus();
+        try {
+            el.showPicker();
+        } catch {
+            /* not supported, or not allowed: the focused field still works */
+        }
+    }, [editing]);
+
+    if (!editing) {
+        return (
+            <button type="button" className={'due-btn' + (todo.is_overdue ? ' overdue' : '') + (todo.due_at ? '' : ' empty')}
+                aria-label={todo.due_at ? 'Due ' + dueText(todo) + ', change' : 'Add a due date'} onClick={() => setEditing(true)}>
+                {todo.due_at ? dueText(todo) : <><CalendarIcon /> Add date</>}
+            </button>
+        );
+    }
+    return (
+        <input ref={input} className="cell-input due-input" type="datetime-local" aria-label="Due date"
+            defaultValue={todo.due_at ? toLocalInput(todo.due_at) : ''}
+            onBlur={(e) => {
+                setEditing(false);
+                const next = fromLocalInput(e.target.value);
+                if (next !== (todo.due_at ? fromLocalInput(toLocalInput(todo.due_at)) : null)) onChange(next);
+            }}
+            onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur();
+                if (e.key === 'Escape') { e.preventDefault(); e.currentTarget.value = todo.due_at ? toLocalInput(todo.due_at) : ''; e.currentTarget.blur(); }
+            }} />
     );
 }
 

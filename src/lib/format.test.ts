@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { colorFor, dayKey, dayLabel, fmtRelative, fmtShortTime, fmtTime, fromLocalInput, parseDayKey, toLocalInput } from './format';
+import { colorFor, dayKey, dayLabel, fmtDue, fmtRelative, fmtShortTime, fmtTime, fromLocalInput, parseDayKey, toLocalInput } from './format';
 
 describe('day keys', () => {
     it('formats and parses local calendar days', () => {
@@ -52,5 +52,15 @@ describe('times', () => {
         expect(fmtShortTime(nine, 'en-US')).toBe('9a');
         expect(fmtShortTime(halfPast, 'en-US')).toBe('9:30p');
         expect(fmtShortTime(halfPast, 'en-GB')).toBe('21:30');
+    });
+});
+
+describe('due dates', () => {
+    it('reads like speech', () => {
+        const today = new Date(2026, 11, 9, 12);
+        const plain = (text: string) => text.replace(/\s/g, ' ');
+        expect(plain(fmtDue(new Date(2026, 11, 9, 14), 'en-US', today))).toBe('Today · 2 PM');
+        expect(plain(fmtDue(new Date(2026, 11, 7, 9, 30), 'en-US', today))).toBe('Mon, Dec 7 · 9:30 AM');
+        expect(plain(fmtDue(new Date(2026, 11, 7, 14), 'en-GB', today))).toBe('Mon 7 Dec · 14:00');
     });
 });
