@@ -648,7 +648,6 @@ textarea { resize: vertical; }
 .agenda-time { color: var(--muted); font-size: .8rem; width: 64px; flex: none; font-variant-numeric: tabular-nums; }
 .agenda-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c-solid, var(--faint)); flex: none; }
-.dot.todo { background: transparent; border: 1.5px solid var(--warn); border-radius: 2px; }
 
 .check-list { list-style: none; margin: 0; padding: 0; }
 .check-item {
@@ -1039,3 +1038,7 @@ a.check-item.today-event { color: var(--text); text-decoration: none; }
 .agenda-foot { margin: .5rem 0 0; }
 .agenda-foot a { color: inherit; }
 .check-list .empty-note { padding: .3rem .35rem; font-size: .9rem; }
+.todo-mark { color: var(--warn); stroke-width: 2.2; }
+.agenda-item .todo-mark, .agenda-row .todo-mark { width: 12px; height: 12px; margin: 0 -2px; }
+.ev-todo .todo-mark { width: .85em; height: .85em; vertical-align: -.1em; }
+.cal-hint .todo-mark { vertical-align: -.12em; }

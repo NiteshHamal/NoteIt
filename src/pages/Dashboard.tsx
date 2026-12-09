@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { PriorityPill, SkeletonRows } from '../components/Bits';
+import { PriorityPill, SkeletonRows, TodoMark } from '../components/Bits';
 import { useUser } from '../context/AuthContext';
 import { useUi } from '../context/UiContext';
 import { api, qs } from '../lib/api';
@@ -297,9 +297,9 @@ function Agenda({ now, calendar, todos }: { now: number; calendar: CalendarWindo
                         ) : (
                             <li key={'t' + item.todo.id}>
                                 <Link to={'/todos?open=' + item.todo.id} className="agenda-item">
-                                    <span className="dot todo" />
+                                    <TodoMark />
                                     <span className="agenda-time">{fmtTime(item.when)}</span>
-                                    <span className="agenda-title">☐ {item.todo.title}</span>
+                                    <span className="agenda-title">{item.todo.title}</span>
                                     <PriorityPill priority={item.todo.priority} />
                                 </Link>
                             </li>

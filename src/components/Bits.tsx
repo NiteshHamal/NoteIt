@@ -1,11 +1,18 @@
-/** Small shared pieces: priority pill, keyboard keys, skeleton rows, document title. */
+/** Small shared pieces: priority pill, to-do marker, keyboard keys, skeleton rows, document title. */
 import type { CSSProperties } from 'react';
 import { capitalize } from '../lib/format';
 import { isMac } from '../lib/shortcuts';
+import { Square, SquareCheckBig } from './icons';
 import type { Priority } from '../lib/types';
 
 export function PriorityPill({ priority }: { priority: Priority }) {
     return <span className={'pill p-' + priority}>{capitalize(priority)}</span>;
+}
+
+/** The one marker for a to-do in calendars and agendas (an open or ticked box). */
+export function TodoMark({ done = false }: { done?: boolean }) {
+    const Icon = done ? SquareCheckBig : Square;
+    return <Icon className="todo-mark" aria-hidden="true" />;
 }
 
 const KEY_NAMES: Record<string, string> = { ArrowLeft: '←', ArrowRight: '→', Escape: 'Esc' };

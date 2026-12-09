@@ -15,6 +15,7 @@ import type { CalendarEvent, CalendarWindow, Item, Occurrence, Todo } from '../l
 import { EventDialog, type EventDraft } from './EventDialog';
 import { useDocumentTitle } from '../lib/useDocumentTitle';
 import { ChevronLeft, ChevronRight, Plus, TriangleAlert } from '../components/icons';
+import { TodoMark } from '../components/Bits';
 
 const MAX_PER_DAY = 3;
 const HOUR_PX = 48;
@@ -487,7 +488,7 @@ export function Calendar() {
                 e.stopPropagation();
                 if (narrow && view === 'month') { e.preventDefault(); openDayInList(dayKey(new Date(t.due_at!))); }
             }}>
-            {t.is_done ? '☑' : '☐'} {t.title}
+            <TodoMark done={t.is_done} /> {t.title}
         </Link>
     );
 
@@ -614,6 +615,30 @@ export function Calendar() {
         );
     }
 
+    const agendaEvent = (o: Occurrence) => {
+        const clash = clashKeys.has(occKey(o));
+        return (
+            <li key={occKey(o)}>
+                <button type="button" className={`agenda-row c-${colorFor(o.event_id)}${clash ? ' clash' : ''}`} onClick={() => editEvent(o.event_id)}>
+                    <span className="agenda-time">{fmtTime(o.start)}<small>{fmtTime(o.end)}</small></span>
+                    <span className="dot" />
+                    <span className="agenda-title">{o.title}{o.is_recurring && <> <span className="muted">↻</span></>}</span>
+                    {clash && <span className="ev-warn" title="Overlaps another event">⚠</span>}
+                </button>
+            </li>
+        );
+    };
+
+    const agendaTodo = (t: Todo) => (
+        <li key={'t' + t.id}>
+            <Link to={'/todos?open=' + t.id} className={'agenda-row' + (t.is_done ? ' done' : '')}>
+                <span className="agenda-time">{fmtTime(t.due_at!)}</span>
+                <TodoMark done={t.is_done} />
+                <span className="agenda-title">{t.title}</span>
+            </Link>
+        </li>
+    );
+
     function renderAgenda() {
         if (loading) {
             return (
@@ -652,28 +677,10 @@ export function Calendar() {
                                 <button type="button" className="day-add" aria-label={'Add event on ' + full} onClick={() => newEventAt(date)}>＋</button>
                             </header>
                             <ul>
-                                {events.map((o) => {
-                                    const clash = clashKeys.has(occKey(o));
-                                    return (
-                                        <li key={occKey(o)}>
-                                            <button type="button" className={`agenda-row c-${colorFor(o.event_id)}${clash ? ' clash' : ''}`} onClick={() => editEvent(o.event_id)}>
-                                                <span className="agenda-time">{fmtTime(o.start)}<small>{fmtTime(o.end)}</small></span>
-                                                <span className="dot" />
-                                                <span className="agenda-title">{o.title}{o.is_recurring && <> <span className="muted">↻</span></>}</span>
-                                                {clash && <span className="ev-warn" title="Overlaps another event">⚠</span>}
-                                            </button>
-                                        </li>
-                                    );
-                                })}
-                                {todos.map((t) => (
-                                    <li key={'t' + t.id}>
-                                        <Link to={'/todos?open=' + t.id} className={'agenda-row' + (t.is_done ? ' done' : '')}>
-                                            <span className="agenda-time">{fmtTime(t.due_at!)}</span>
-                                            <span className="dot todo" />
-                                            <span className="agenda-title">{t.is_done ? '☑' : '☐'} {t.title}</span>
-                                        </Link>
-                                    </li>
-                                ))}
+                                {[
+                                    ...events.map((o) => ({ at: o.start, el: agendaEvent(o) })),
+                                    ...todos.map((t) => ({ at: t.due_at!, el: agendaTodo(t) })),
+                                ].sort((x, y) => new Date(x.at).getTime() - new Date(y.at).getTime()).map((row) => row.el)}
                             </ul>
                         </section>
                     );
@@ -729,7 +736,7 @@ export function Calendar() {
             {view === 'month' ? renderMonth() : view === 'week' ? renderWeek() : renderAgenda()}
 
             <p className="cal-hint muted small">
-                Click a day or a time slot to add an event · click an event to edit it, drag it to move it (or its bottom edge in week view to change its length) · ☐ is a to-do due that day
+                Click a day or a time slot to add an event · click an event to edit it, drag it to move it (or its bottom edge in week view to change its length) · <TodoMark /> is a to-do due that day
             </p>
 
             {ghost && drag && (
