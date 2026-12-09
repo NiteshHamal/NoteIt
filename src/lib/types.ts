@@ -13,6 +13,8 @@ export interface Note {
     /** Colour band above the page title (a name from lib/pageStyle COVERS), or null. */
     cover: string | null;
     parent_id: number | null;
+    /** Order among its sibling pages. */
+    position: number;
     body: string | null;
     body_html: string;
     is_pinned: boolean;

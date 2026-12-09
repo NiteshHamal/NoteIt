@@ -7,7 +7,7 @@
  * The block editor (src/editor) is plain DOM code: it is mounted once into a ref and driven imperatively,
  * and so is the contenteditable title. Everything around them is React state.
  */
-import { Fragment, useCallback, useEffect, useRef, useState, type ClipboardEvent, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, type ClipboardEvent, type CSSProperties, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { SidebarSlot } from '../components/AppLayout';
 import { Popover } from '../components/Popover';
@@ -17,7 +17,7 @@ import { api } from '../lib/api';
 import { fmtDateTime } from '../lib/format';
 import { useShortcuts } from '../lib/shortcuts';
 import type { Item, Note, Page } from '../lib/types';
-import { CornerDownRight, Ellipsis, FilePlus, ImageIcon, Plus, Shuffle, Smile, Star, Trash2 } from '../components/icons';
+import { ArrowDown, ArrowUp, Copy, CornerDownRight, CornerLeftUp, Ellipsis, FilePlus, ImageIcon, PenLine, Plus, Shuffle, Smile, Star, Trash2 } from '../components/icons';
 import { ALL_EMOJIS, COVERS, EMOJI_GROUPS } from '../lib/pageStyle';
 
 const DEFAULT_ICON = '📄';
@@ -27,6 +27,7 @@ type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 type Pages = Map<number, Note>;
 interface Dirty { id: number; title: boolean; body: boolean }
 type Menu = { kind: 'page' | 'move' | 'emoji' | 'cover'; anchor: HTMLElement } | null;
+type DropWhere = 'before' | 'after' | 'inside';
 
 const titleOf = (note: Note | undefined | null) => (note?.title && note.title.trim()) || 'Untitled';
 const iconOf = (note: Note | undefined | null) => note?.icon || DEFAULT_ICON;
@@ -34,7 +35,7 @@ const iconOf = (note: Note | undefined | null) => note?.icon || DEFAULT_ICON;
 function childrenOf(pages: Pages, id: number | null): Note[] {
     return [...pages.values()]
         .filter((n) => (n.parent_id ?? null) === id || (id === null && n.parent_id !== null && !pages.has(n.parent_id)))
-        .sort((a, b) => a.id - b.id);
+        .sort((a, b) => (a.position ?? 0) - (b.position ?? 0) || a.id - b.id);
 }
 
 function ancestorsOf(pages: Pages, note: Note): Note[] {
@@ -351,13 +352,13 @@ export function Notes() {
         });
     }
 
-    async function deletePage() {
-        const note = current;
+    async function deletePage(note: Note | null = current) {
         if (!note) return;
         setMenu(null);
         await flush();
         const all = pagesRef.current;
         const ids = [note.id, ...descendantIds(all, note.id)];
+        const viewingDeleted = currentRef.current !== null && ids.includes(currentRef.current);
         const removed = ids.map((id) => all.get(id)).filter((n): n is Note => !!n);
         const message = ids.length > 1
             ? `Deleted "${titleOf(note)}" and ${ids.length - 1} sub-page${ids.length === 2 ? '' : 's'}`
@@ -369,11 +370,13 @@ export function Notes() {
             ids.forEach((id) => next.delete(id));
             return next;
         });
-        dirty.current = null;
-        currentRef.current = null;
-        const left = pagesRef.current;
-        const next = (note.parent_id !== null ? left.get(note.parent_id) : undefined) ?? childrenOf(left, null)[0];
-        navigate(next ? '/notes/' + next.id : '/notes', { replace: true });
+        if (viewingDeleted) {
+            dirty.current = null;
+            currentRef.current = null;
+            const left = pagesRef.current;
+            const next = (note.parent_id !== null ? left.get(note.parent_id) : undefined) ?? childrenOf(left, null)[0];
+            navigate(next ? '/notes/' + next.id : '/notes', { replace: true });
+        }
 
         undoable(message, {
             commit: (keepalive) => api.del('/notes/' + note.id, { keepalive }),
@@ -383,9 +386,95 @@ export function Notes() {
                     removed.forEach((page) => restored.set(page.id, page));
                     return restored;
                 });
-                navigate('/notes/' + note.id);
+                if (viewingDeleted) navigate('/notes/' + note.id);
             },
         });
+    }
+
+    // ---- the page tree: order, rename, duplicate ---------------------------------------------
+
+    /** Put `ids` under `parentId` in that order: shown at once, saved in one request, undone on failure. */
+    const reorder = useCallback(async (parentId: number | null, ids: number[]) => {
+        const before = pagesRef.current;
+        setPages((prev) => {
+            const next = new Map(prev);
+            ids.forEach((id, position) => {
+                const page = next.get(id);
+                if (page) next.set(id, { ...page, parent_id: parentId, position });
+            });
+            return next;
+        });
+        if (parentId !== null) setExpanded((set) => (set.has(parentId) ? set : new Set(set).add(parentId)));
+        try {
+            const response = await api.post<{ data: Note[] }>('/notes/reorder', { parent_id: parentId, ids });
+            setPages((prev) => {
+                const next = new Map(prev);
+                response.data.forEach((page) => next.set(page.id, { ...(next.get(page.id) ?? page), parent_id: page.parent_id, position: page.position }));
+                return next;
+            });
+        } catch (failure) {
+            setPages(() => before);
+            toast((failure as Error).message);
+        }
+    }, [setPages, toast]);
+
+    /** Drag and drop in the tree: before / after a page, or inside it. */
+    function dropPage(dragId: number, targetId: number, where: DropWhere) {
+        const all = pagesRef.current;
+        const target = all.get(targetId);
+        if (!target || dragId === targetId || descendantIds(all, dragId).includes(targetId)) return;
+        if (where === 'inside') {
+            reorder(target.id, [...childrenOf(all, target.id).map((n) => n.id).filter((id) => id !== dragId), dragId]);
+            return;
+        }
+        const siblings = childrenOf(all, target.parent_id).map((n) => n.id).filter((id) => id !== dragId);
+        siblings.splice(siblings.indexOf(targetId) + (where === 'after' ? 1 : 0), 0, dragId);
+        reorder(target.parent_id, siblings);
+    }
+
+    /** Move up / down among its siblings (the keyboard way to reorder). */
+    function stepPage(note: Note, step: -1 | 1) {
+        const ids = childrenOf(pagesRef.current, note.parent_id).map((n) => n.id);
+        const from = ids.indexOf(note.id);
+        const to = from + step;
+        if (from < 0 || to < 0 || to >= ids.length) return;
+        [ids[from], ids[to]] = [ids[to], ids[from]];
+        reorder(note.parent_id, ids);
+    }
+
+    function renamePage(note: Note, title: string) {
+        const next = title.trim().slice(0, 150);
+        if (!next || next === note.title) return;
+        if (note.id === currentRef.current && titleRef.current) {
+            // the open page: change the title on the page too, and save it like typing would
+            titleRef.current.textContent = next;
+            setLiveTitle(next);
+            markDirty('title');
+            flush();
+            return;
+        }
+        setPages((prev) => new Map(prev).set(note.id, { ...note, title: next }));
+        send(note.id, { title: next });
+    }
+
+    async function duplicatePage(note: Note) {
+        await flush();
+        const source = pagesRef.current.get(note.id) ?? note;
+        try {
+            const response = await api.post<Item<Note>>('/notes', {
+                title: (titleOf(source) + ' (copy)').slice(0, 150), body: source.body, icon: source.icon, cover: source.cover,
+                tags: source.tags ?? [], parent_id: source.parent_id,
+            });
+            const copy = response.data;
+            setPages((prev) => new Map(prev).set(copy.id, copy));
+            const ids = childrenOf(pagesRef.current, source.parent_id).map((n) => n.id).filter((id) => id !== copy.id);
+            ids.splice(ids.indexOf(source.id) + 1, 0, copy.id);
+            await reorder(source.parent_id, ids);
+            toast('Duplicated "' + titleOf(source) + '"');
+            navigate('/notes/' + copy.id);
+        } catch (failure) {
+            toast((failure as Error).message);
+        }
     }
 
     // ---- title ------------------------------------------------------------------------------
@@ -463,6 +552,12 @@ export function Notes() {
                         return next;
                     })}
                     onCreate={createPage}
+                    onDrop={dropPage}
+                    onStep={stepPage}
+                    onRename={renamePage}
+                    onDuplicate={duplicatePage}
+                    onDelete={deletePage}
+                    onTopLevel={(note) => reorder(null, [...childrenOf(pagesRef.current, null).map((n) => n.id), note.id])}
                 />
             </SidebarSlot>
 
@@ -569,7 +664,7 @@ export function Notes() {
                 <Popover anchor={menu.anchor} align="right" role="menu" onClose={() => setMenu(null)}>
                     <button type="button" role="menuitem" onClick={() => { setMenu(null); createPage(current.id); }}><FilePlus /> Add sub-page</button>
                     <button type="button" role="menuitem" onClick={() => { setMoveQuery(''); setMenu({ kind: 'move', anchor: menu.anchor }); }}><CornerDownRight /> Move to…</button>
-                    <button type="button" role="menuitem" className="danger" onClick={deletePage}><Trash2 /> Delete</button>
+                    <button type="button" role="menuitem" className="danger" onClick={() => deletePage()}><Trash2 /> Delete</button>
                     <div className="menu-meta">Created {fmtDateTime(current.created_at)}<br />Last edited {fmtDateTime(current.updated_at)}</div>
                 </Popover>
             )}
@@ -656,10 +751,32 @@ interface TreeProps {
     expanded: Set<number>;
     onToggle: (id: number) => void;
     onCreate: (parentId: number | null) => void;
+    onDrop: (dragId: number, targetId: number, where: DropWhere) => void;
+    onStep: (note: Note, step: -1 | 1) => void;
+    onRename: (note: Note, title: string) => void;
+    onDuplicate: (note: Note) => void;
+    onDelete: (note: Note) => void;
+    onTopLevel: (note: Note) => void;
 }
 
-function PageTree(props: TreeProps) {
-    const { pages, loaded, filterText, onFilterText, tags, activeTag, onTag, onCreate } = props;
+/** What the tree shares with every row: the page being dragged, where it would land, the row being renamed, the open menu. */
+interface TreeUi {
+    dragId: number | null;
+    setDragId: (id: number | null) => void;
+    hint: { id: number; where: DropWhere } | null;
+    setHint: (hint: { id: number; where: DropWhere } | null) => void;
+    renamingId: number | null;
+    setRenamingId: (id: number | null) => void;
+    openMenu: (note: Note, anchor: HTMLElement) => void;
+}
+
+function PageTree(treeProps: TreeProps) {
+    const { pages, loaded, filterText, onFilterText, tags, activeTag, onTag, onCreate } = treeProps;
+    const [dragId, setDragId] = useState<number | null>(null);
+    const [hint, setHint] = useState<TreeUi['hint']>(null);
+    const [renamingId, setRenamingId] = useState<number | null>(null);
+    const [rowMenu, setRowMenu] = useState<{ note: Note; anchor: HTMLElement } | null>(null);
+    const props = { ...treeProps, dragId, setDragId, hint, setHint, renamingId, setRenamingId, openMenu: (note: Note, anchor: HTMLElement) => setRowMenu({ note, anchor }) };
     const filtering = filterText.trim() || activeTag;
     const pinned = [...pages.values()].filter((n) => n.is_pinned).sort((a, b) => titleOf(a).localeCompare(titleOf(b)));
 
@@ -717,26 +834,88 @@ function PageTree(props: TreeProps) {
                 <ul className="tree" aria-label="Pages">{rows}</ul>
                 <button type="button" className="tree-add" onClick={() => onCreate(null)}><Plus /> New page</button>
             </div>
+
+            {rowMenu && (() => {
+                const note = pages.get(rowMenu.note.id) ?? rowMenu.note;
+                const siblings = childrenOf(pages, note.parent_id);
+                const at = siblings.findIndex((n) => n.id === note.id);
+                const run = (action: () => void) => () => { setRowMenu(null); action(); };
+                return (
+                    <Popover anchor={rowMenu.anchor} align="right" role="menu" className="tree-menu" onClose={() => setRowMenu(null)}>
+                        <button type="button" role="menuitem" onClick={run(() => setRenamingId(note.id))}><PenLine /> Rename</button>
+                        <button type="button" role="menuitem" onClick={run(() => treeProps.onDuplicate(note))}><Copy /> Duplicate</button>
+                        <button type="button" role="menuitem" onClick={run(() => onCreate(note.id))}><FilePlus /> Add page inside</button>
+                        <div className="menu-sep" />
+                        <button type="button" role="menuitem" disabled={at <= 0} onClick={run(() => treeProps.onStep(note, -1))}><ArrowUp /> Move up</button>
+                        <button type="button" role="menuitem" disabled={at < 0 || at >= siblings.length - 1} onClick={run(() => treeProps.onStep(note, 1))}><ArrowDown /> Move down</button>
+                        {note.parent_id !== null && (
+                            <button type="button" role="menuitem" onClick={run(() => treeProps.onTopLevel(note))}><CornerLeftUp /> Move to top level</button>
+                        )}
+                        <div className="menu-sep" />
+                        <button type="button" role="menuitem" className="danger" onClick={run(() => treeProps.onDelete(note))}><Trash2 /> Delete</button>
+                    </Popover>
+                );
+            })()}
         </>
     );
 }
 
-function TreeRow({ note, depth, withChildren, ...props }: TreeProps & { note: Note; depth: number; withChildren: boolean }) {
-    const { pages, currentId, liveName, expanded, onToggle, onCreate } = props;
+function TreeRow({ note, depth, withChildren, ...props }: TreeProps & TreeUi & { note: Note; depth: number; withChildren: boolean }) {
+    const { pages, currentId, liveName, expanded, onToggle, onCreate, dragId, setDragId, hint, setHint, renamingId, setRenamingId } = props;
     const navigate = useNavigate();
     const kids = withChildren ? childrenOf(pages, note.id) : [];
     const open = expanded.has(note.id);
     const name = liveName(note);
+    // only the full tree can be rearranged (not the pinned list or search results)
+    const movable = withChildren;
+    const canDropHere = dragId !== null && dragId !== note.id && !descendantIds(pages, dragId).includes(note.id);
+    const where = hint?.id === note.id ? hint.where : null;
+
+    function onDragOver(event: DragEvent<HTMLDivElement>) {
+        if (!movable || !canDropHere) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        const box = event.currentTarget.getBoundingClientRect();
+        const y = (event.clientY - box.top) / box.height;
+        const next: DropWhere = y < .28 ? 'before' : y > .72 ? 'after' : 'inside';
+        if (where !== next) setHint({ id: note.id, where: next });
+    }
 
     return (
         <li>
-            <div className={'tree-row' + (note.id === currentId ? ' active' : '')} style={{ '--depth': depth } as CSSProperties} title={name}
-                onClick={() => navigate('/notes/' + note.id)}>
+            <div className={'tree-row' + (note.id === currentId ? ' active' : '') + (dragId === note.id ? ' dragging' : '') + (where ? ' drop-' + where : '')}
+                style={{ '--depth': depth } as CSSProperties} title={name}
+                draggable={movable && renamingId !== note.id}
+                onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(note.id)); setDragId(note.id); }}
+                onDragEnd={() => { setDragId(null); setHint(null); }}
+                onDragOver={onDragOver}
+                onDragLeave={(e) => { if (where && !e.currentTarget.contains(e.relatedTarget as Node)) setHint(null); }}
+                onDrop={(e) => {
+                    e.preventDefault();
+                    if (dragId !== null && where) props.onDrop(dragId, note.id, where);
+                    setDragId(null);
+                    setHint(null);
+                }}
+                onClick={() => renamingId !== note.id && navigate('/notes/' + note.id)}
+                onContextMenu={(e) => { e.preventDefault(); props.openMenu(note, e.currentTarget); }}>
                 <button type="button" className={'tree-caret' + (open ? ' open' : '') + (kids.length || !withChildren ? '' : ' leaf')}
                     aria-label={open ? 'Collapse' : 'Expand'} aria-expanded={open} hidden={!withChildren}
                     onClick={(e) => { e.stopPropagation(); onToggle(note.id); }}>▸</button>
                 <span className="tree-icon">{iconOf(note)}</span>
-                <span className="tree-title">{name}</span>
+                {renamingId === note.id ? (
+                    <input className="tree-rename" type="text" maxLength={150} defaultValue={name} aria-label="Page name" autoFocus
+                        onFocus={(e) => e.currentTarget.select()}
+                        onClick={(e) => e.stopPropagation()}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter') e.currentTarget.blur();
+                            if (e.key === 'Escape') { e.currentTarget.value = name; e.currentTarget.blur(); }
+                        }}
+                        onBlur={(e) => { props.onRename(note, e.currentTarget.value); setRenamingId(null); }} />
+                ) : (
+                    <span className="tree-title" onDoubleClick={(e) => { e.stopPropagation(); setRenamingId(note.id); }}>{name}</span>
+                )}
+                <button type="button" className="tree-act" title="Rename, duplicate, move…" aria-label={'More actions for ' + name} aria-haspopup="menu"
+                    onClick={(e) => { e.stopPropagation(); props.openMenu(note, e.currentTarget); }}><Ellipsis /></button>
                 <button type="button" className="tree-act" title="Add a page inside" aria-label="Add a page inside"
                     onClick={(e) => { e.stopPropagation(); onCreate(note.id); }}><Plus /></button>
             </div>

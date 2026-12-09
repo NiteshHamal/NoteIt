@@ -259,6 +259,23 @@ body.app { display: flex; min-height: 100vh; }
 }
 .tree-row:hover .tree-act, .tree-act:focus { opacity: 1; }
 .tree-act:hover { background: var(--active); }
+.tree-act { display: inline-grid; place-items: center; }
+.tree-row { position: relative; }
+.tree-row.dragging { opacity: .45; }
+/* where a dragged page would land: a line above or below, or the whole row (inside) */
+.tree-row.drop-inside { background: var(--primary-soft); box-shadow: inset 0 0 0 2px var(--primary); }
+.tree-row.drop-before::before, .tree-row.drop-after::after {
+    content: ""; position: absolute; left: calc(.3rem + var(--depth, 0) * 14px + 22px); right: .3rem; height: 2px;
+    background: var(--primary); border-radius: 2px; pointer-events: none;
+}
+.tree-row.drop-before::before { top: -1px; }
+.tree-row.drop-after::after { bottom: -1px; }
+.tree-rename {
+    flex: 1; min-width: 0; padding: .1rem .35rem !important; font: inherit; font-size: inherit; border-radius: 4px !important;
+}
+.tree-menu { min-width: 210px; }
+.menu > button:disabled { opacity: .45; cursor: default; background: transparent; }
+@media (hover: none) { .tree-act { opacity: 1; } }
 .tree-empty { padding: .25rem .5rem .25rem calc(1.9rem + var(--depth, 0) * 14px); color: var(--faint); font-size: .85rem; list-style: none; }
 .tree-add {
     border: 0; background: transparent; width: 100%; text-align: left; color: var(--muted);
