@@ -101,7 +101,10 @@
             const sameMonth = from.getMonth() === to.getMonth();
             $('cal-title').innerHTML = `<strong>${esc(from.toLocaleDateString([], { month: sameMonth ? 'long' : 'short' }))}${sameMonth ? '' : ' – ' + esc(to.toLocaleDateString([], { month: 'short' }))}</strong> ${to.getFullYear()}`;
         }
-        document.querySelectorAll('#cal-view .seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
+        document.querySelectorAll('#cal-view .seg-btn').forEach((b) => {
+            b.classList.toggle('active', b.dataset.view === view);
+            b.setAttribute('aria-pressed', String(b.dataset.view === view));
+        });
     }
 
     function groupByDay() {

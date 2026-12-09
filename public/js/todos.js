@@ -107,16 +107,22 @@
         parts.push(counts.done + ' done');
         $('todo-summary').textContent = parts.join(' · ');
 
-        document.querySelectorAll('#todo-filter .db-tab').forEach((t) => t.classList.toggle('active', t.dataset.status === status));
-        document.querySelectorAll('#todo-view .seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
+        document.querySelectorAll('#todo-filter .db-tab').forEach((t) => {
+            t.classList.toggle('active', t.dataset.status === status);
+            t.setAttribute('aria-pressed', String(t.dataset.status === status));
+        });
+        document.querySelectorAll('#todo-view .seg-btn').forEach((b) => {
+            b.classList.toggle('active', b.dataset.view === view);
+            b.setAttribute('aria-pressed', String(b.dataset.view === view));
+        });
     }
 
     function renderList() {
         const rows = visible();
         $('todo-rows').innerHTML = rows.length
             ? rows.map((t) => `
-                <div class="db-row ${t.is_done ? 'done' : ''}" data-id="${t.id}" role="row">
-                    <span class="db-cell c-check"><input type="checkbox" class="row-done" ${t.is_done ? 'checked' : ''} aria-label="Done"></span>
+                <div class="db-row ${t.is_done ? 'done' : ''}" data-id="${t.id}" role="listitem">
+                    <span class="db-cell c-check"><input type="checkbox" class="row-done" ${t.is_done ? 'checked' : ''} aria-label="Done: ${esc(t.title)}"></span>
                     <span class="db-cell c-name">
                         <input class="cell-input name-input" type="text" maxlength="150" value="${esc(t.title)}" aria-label="Title">
                         ${t.description ? '<span class="has-notes" title="Has notes">≡</span>' : ''}
@@ -130,11 +136,11 @@
                         </select>
                     </span>
                     <span class="db-cell c-act">
-                        <button type="button" class="icon-btn" data-open title="Open">↗</button>
-                        <button type="button" class="icon-btn" data-delete title="Delete">🗑</button>
+                        <button type="button" class="icon-btn" data-open title="Open" aria-label="Open ${esc(t.title)}">↗</button>
+                        <button type="button" class="icon-btn" data-delete title="Delete" aria-label="Delete ${esc(t.title)}">🗑</button>
                     </span>
                 </div>`).join('')
-            : `<div class="db-empty">${search ? 'No to-dos match your search.' : status === 'done' ? 'Nothing finished yet.' : status === 'overdue' ? 'Nothing overdue 🎉' : 'No to-dos. Add one below.'}</div>`;
+            : `<div class="db-empty" role="listitem">${search ? 'No to-dos match your search.' : status === 'done' ? 'Nothing finished yet.' : status === 'overdue' ? 'Nothing overdue 🎉' : 'No to-dos. Add one below.'}</div>`;
     }
 
     function renderBoard() {

@@ -21,6 +21,7 @@
     </script>
 </head>
 <body class="app">
+    <a class="skip-link" href="#main-content">Skip to content</a>
     <aside id="sidebar" class="sidebar" aria-label="Sidebar">
         <div class="sb-head">
             <a class="brand" href="{{ route('dashboard') }}"><img class="brand-logo" src="{{ asset('favicon.svg') }}" alt="" width="24" height="24"> NoteIt</a>
@@ -28,11 +29,11 @@
         </div>
 
         <nav class="sb-nav">
-            <button type="button" id="palette-open" class="sb-search-btn"><span class="ico">🔍</span> Search <kbd class="kbd" data-mod-key>⌘K</kbd></button>
-            <a href="{{ route('dashboard') }}" class="{{ request()->routeIs('dashboard') ? 'active' : '' }}"><span class="ico">🏠</span> Dashboard</a>
-            <a href="{{ route('notes') }}" class="{{ request()->routeIs('notes') ? 'active' : '' }}"><span class="ico">📝</span> Notes</a>
-            <a href="{{ route('todos') }}" class="{{ request()->routeIs('todos') ? 'active' : '' }}"><span class="ico">☑️</span> To-dos</a>
-            <a href="{{ route('calendar') }}" class="{{ request()->routeIs('calendar') ? 'active' : '' }}"><span class="ico">📅</span> Calendar</a>
+            <button type="button" id="palette-open" class="sb-search-btn"><span class="ico" aria-hidden="true">🔍</span> Search <kbd class="kbd" data-mod-key>⌘K</kbd></button>
+            <a href="{{ route('dashboard') }}" class="{{ request()->routeIs('dashboard') ? 'active' : '' }}" @if(request()->routeIs('dashboard')) aria-current="page" @endif><span class="ico" aria-hidden="true">🏠</span> Dashboard</a>
+            <a href="{{ route('notes') }}" class="{{ request()->routeIs('notes') ? 'active' : '' }}" @if(request()->routeIs('notes')) aria-current="page" @endif><span class="ico" aria-hidden="true">📝</span> Notes</a>
+            <a href="{{ route('todos') }}" class="{{ request()->routeIs('todos') ? 'active' : '' }}" @if(request()->routeIs('todos')) aria-current="page" @endif><span class="ico" aria-hidden="true">☑️</span> To-dos</a>
+            <a href="{{ route('calendar') }}" class="{{ request()->routeIs('calendar') ? 'active' : '' }}" @if(request()->routeIs('calendar')) aria-current="page" @endif><span class="ico" aria-hidden="true">📅</span> Calendar</a>
         </nav>
 
         <div class="sb-body">
@@ -56,7 +57,7 @@
             You’re offline. Showing the copies saved on this device; changes can’t be saved until you’re back online.
         </div>
         <button id="sb-open" type="button" class="icon-btn sb-open" aria-label="Open sidebar">☰</button>
-        <main class="@yield('main-class', 'container')">
+        <main id="main-content" tabindex="-1" class="@yield('main-class', 'container')">
             @yield('content')
         </main>
     </div>

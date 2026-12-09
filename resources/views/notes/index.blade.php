@@ -49,7 +49,7 @@
         <div class="page-head">
             <button id="page-icon" type="button" class="page-icon" title="Change icon" aria-label="Change icon"></button>
             <button id="add-icon" type="button" class="ghost-action">☺ Add icon</button>
-            <h1 id="page-title" class="page-title" contenteditable="true" spellcheck="true" data-placeholder="Untitled" role="textbox" aria-label="Page title"></h1>
+            <h1 id="page-title" class="page-title" contenteditable="true" spellcheck="true" data-placeholder="Untitled"></h1>
 
             <div class="page-props">
                 <span class="prop-label">Tags</span>

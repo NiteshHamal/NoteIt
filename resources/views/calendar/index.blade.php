@@ -10,10 +10,10 @@
             <button id="cal-today" type="button" class="btn small">Today</button>
             <button id="cal-prev" type="button" class="icon-btn nav-btn" aria-label="Previous">‹</button>
             <button id="cal-next" type="button" class="icon-btn nav-btn" aria-label="Next">›</button>
-            <div class="seg" id="cal-view" role="tablist" aria-label="View">
-                <button type="button" class="seg-btn" data-view="month" role="tab">Month</button>
-                <button type="button" class="seg-btn" data-view="week" role="tab">Week</button>
-                <button type="button" class="seg-btn" data-view="agenda" role="tab">List</button>
+            <div class="seg" id="cal-view" role="group" aria-label="View">
+                <button type="button" class="seg-btn" data-view="month" aria-pressed="false">Month</button>
+                <button type="button" class="seg-btn" data-view="week" aria-pressed="false">Week</button>
+                <button type="button" class="seg-btn" data-view="agenda" aria-pressed="false">List</button>
             </div>
             <button id="cal-new" type="button" class="btn primary small">＋ New event</button>
         </div>

@@ -10,13 +10,13 @@
             Email
             <input type="email" name="email" value="{{ old('email') }}" required autofocus autocomplete="email">
         </label>
-        @error('email') <p class="error">{{ $message }}</p> @enderror
+        @error('email') <p class="error" role="alert">{{ $message }}</p> @enderror
 
         <label>
             Password
             <input type="password" name="password" required autocomplete="current-password">
         </label>
-        @error('password') <p class="error">{{ $message }}</p> @enderror
+        @error('password') <p class="error" role="alert">{{ $message }}</p> @enderror
 
         <label class="inline">
             <input type="checkbox" name="remember" value="1"> Remember me

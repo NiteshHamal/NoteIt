@@ -335,6 +335,7 @@
                 box.type = 'checkbox';
                 box.className = 'block-check';
                 box.tabIndex = -1;
+                box.setAttribute('aria-label', 'Done');
                 box.checked = !!data.checked;
                 block.classList.toggle('checked', box.checked);
                 block.appendChild(box);
