@@ -90,6 +90,5 @@
 @endsection
 
 @push('scripts')
-    <script src="{{ asset('js/editor.js') }}"></script>
-    <script src="{{ asset('js/notes.js') }}"></script>
+    <script type="module" src="{{ asset('js/notes.js') }}"></script>
 @endpush

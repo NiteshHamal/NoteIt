@@ -85,5 +85,5 @@
 @endsection
 
 @push('scripts')
-    <script src="{{ asset('js/todos.js') }}"></script>
+    <script type="module" src="{{ asset('js/todos.js') }}"></script>
 @endpush

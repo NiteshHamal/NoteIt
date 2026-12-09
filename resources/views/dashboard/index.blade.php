@@ -48,5 +48,5 @@
 @endsection
 
 @push('scripts')
-    <script src="{{ asset('js/dashboard.js') }}"></script>
+    <script type="module" src="{{ asset('js/dashboard.js') }}"></script>
 @endpush

@@ -7,7 +7,7 @@
  *
  * Personal copies (pages + API data) are wiped on logout and whenever the login page is shown.
  */
-const VERSION = 'v2';
+const VERSION = 'v3';
 const STATIC = 'noteit-static-' + VERSION;
 const PAGES = 'noteit-pages';
 const DATA = 'noteit-data';
@@ -16,10 +16,18 @@ const APP_FILES = [
     '/offline.html',
     '/css/noteit.css',
     '/js/noteit.js',
+    '/js/lib/api.js',
+    '/js/lib/format.js',
+    '/js/lib/ui.js',
+    '/js/lib/shortcuts.js',
+    '/js/lib/theme.js',
+    '/js/lib/connection.js',
     '/js/palette.js',
     '/js/dashboard.js',
     '/js/notes.js',
-    '/js/editor.js',
+    '/js/editor/editor.js',
+    '/js/editor/markdown.js',
+    '/js/editor/caret.js',
     '/js/todos.js',
     '/js/calendar.js',
     '/favicon.svg',

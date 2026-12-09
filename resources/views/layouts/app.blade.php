@@ -76,8 +76,9 @@
         <div class="palette-foot muted small"><span><kbd class="kbd">↑</kbd><kbd class="kbd">↓</kbd> move</span><span><kbd class="kbd">↵</kbd> open</span></div>
     </dialog>
 
-    <script src="{{ asset('js/noteit.js') }}"></script>
-    <script src="{{ asset('js/palette.js') }}"></script>
+    {{-- ES modules, no build step: each page script imports what it needs from js/noteit.js --}}
+    <script type="module" src="{{ asset('js/noteit.js') }}"></script>
+    <script type="module" src="{{ asset('js/palette.js') }}"></script>
     @stack('scripts')
 </body>
 </html>
