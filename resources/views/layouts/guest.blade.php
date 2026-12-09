@@ -6,6 +6,7 @@
     <title>@yield('title', 'NoteIt') · NoteIt</title>
     <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
     @include('partials.theme')
+    @include('partials.pwa')
     <link rel="stylesheet" href="{{ asset('css/noteit.css') }}">
 </head>
 <body class="guest">
@@ -15,5 +16,9 @@
         <p class="muted">Notes, to-dos and calendar in one place.</p>
         @yield('content')
     </main>
+    <script>
+        // Signed out (or about to sign in): drop any saved copies of the last user's pages and data.
+        if ('caches' in window) ['noteit-pages', 'noteit-data'].forEach(function (name) { caches.delete(name); });
+    </script>
 </body>
 </html>

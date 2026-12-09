@@ -27,18 +27,30 @@
     }
 
     async function request(method, path, body, options = {}) {
-        const response = await fetch('/api/v1' + path, {
-            method,
-            credentials: 'same-origin',
-            keepalive: !!options.keepalive, // lets a save finish while the page is closing
-            headers: {
-                'Accept': 'application/json',
-                'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': csrfToken,
-                'X-Requested-With': 'XMLHttpRequest',
-            },
-            body: body === undefined ? undefined : JSON.stringify(body),
-        });
+        let response;
+        try {
+            response = await fetch('/api/v1' + path, {
+                method,
+                credentials: 'same-origin',
+                keepalive: !!options.keepalive, // lets a save finish while the page is closing
+                headers: {
+                    'Accept': 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken,
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                body: body === undefined ? undefined : JSON.stringify(body),
+            });
+        } catch (networkError) {
+            setOffline(true);
+            const offline = navigator.onLine === false;
+            throw new ApiError(method === 'GET'
+                ? (offline ? 'You’re offline.' : 'Could not reach NoteIt. Check your connection.')
+                : (offline ? 'You’re offline, so this wasn’t saved.' : 'Could not reach NoteIt, so this wasn’t saved.'), 0);
+        }
+
+        // the service worker answered with a saved copy (or nothing) because the network is down
+        setOffline(response.headers.get('X-NoteIt-Offline') === '1');
 
         if (response.status === 401) {
             window.location.href = '/login';
@@ -246,6 +258,36 @@
         if (next !== 'system') document.documentElement.dataset.theme = next;
     });
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', applyTheme); else applyTheme();
+
+    // Installable app + offline copies (public/sw.js).
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+    }
+
+    // Logging out: wipe this user's saved pages and data before the form is sent.
+    document.addEventListener('submit', async (event) => {
+        const form = event.target;
+        if (form.id !== 'logout-form' || form.dataset.cleared) return;
+        event.preventDefault();
+        try {
+            if ('caches' in window) await Promise.all(['noteit-pages', 'noteit-data'].map((name) => caches.delete(name)));
+        } finally {
+            form.dataset.cleared = '1';
+            form.submit();
+        }
+    });
+
+    // Offline banner: shown when the browser says so, or when a request had to be answered from saved copies.
+    function setOffline(offline) {
+        const banner = document.getElementById('offline-banner');
+        if (banner) banner.hidden = !offline;
+        document.documentElement.classList.toggle('is-offline', offline);
+    }
+    window.addEventListener('online', () => setOffline(false));
+    window.addEventListener('offline', () => setOffline(true));
+    if (navigator.onLine === false) {
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setOffline(true)); else setOffline(true);
+    }
 
     global.NoteIt = { api, ApiError, qs, esc, pad, dayKey, toLocalInput, fromLocalInput, fmtTime, fmtDay, fmtDateTime, fmtRelative, dayLabel, colorFor, priorityPill, toast, undoable, debounce };
 })(window);

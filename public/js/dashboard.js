@@ -146,7 +146,9 @@
     // ---- load -------------------------------------------------------------------------------
 
     async function load() {
+        // from the start of this hour, so the request (and its offline copy) stays the same for a while
         const from = new Date();
+        from.setMinutes(0, 0, 0);
         const to = new Date(from.getTime() + 7 * DAY_MS);
 
         try {

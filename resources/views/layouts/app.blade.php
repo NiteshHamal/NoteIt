@@ -7,6 +7,7 @@
     <title>@yield('title', 'NoteIt') · NoteIt</title>
     <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
     @include('partials.theme')
+    @include('partials.pwa')
     <link rel="stylesheet" href="{{ asset('css/noteit.css') }}">
     {{-- Faster page switches: fetch a page's HTML as soon as its link is hovered or pressed (Chromium; others ignore it).
          Prefetch only, not prerender, so a page's scripts and data still load fresh when it is opened. --}}
@@ -42,7 +43,7 @@
             <span class="avatar" aria-hidden="true">{{ mb_strtoupper(mb_substr(auth()->user()->name, 0, 1)) }}</span>
             <span class="sb-user" title="{{ auth()->user()->email }}">{{ auth()->user()->name }}</span>
             <button id="theme-toggle" type="button" class="icon-btn" aria-label="Theme">🖥️</button>
-            <form method="POST" action="{{ route('logout') }}">
+            <form id="logout-form" method="POST" action="{{ route('logout') }}">
                 @csrf
                 <button type="submit" class="btn small ghost">Log out</button>
             </form>
@@ -51,6 +52,9 @@
     <div id="sb-backdrop" class="sb-backdrop" hidden></div>
 
     <div class="main">
+        <div id="offline-banner" class="offline-banner" role="status" hidden>
+            You’re offline. Showing the copies saved on this device; changes can’t be saved until you’re back online.
+        </div>
         <button id="sb-open" type="button" class="icon-btn sb-open" aria-label="Open sidebar">☰</button>
         <main class="@yield('main-class', 'container')">
             @yield('content')

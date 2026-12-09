@@ -913,6 +913,13 @@ body.guest { display: grid; place-items: center; min-height: 100vh; background: 
 .palette-foot .kbd { margin-right: .15rem; }
 @media (max-width: 700px) { .palette { margin-top: 1rem; max-height: 80vh; } .palette-foot { display: none; } }
 
+/* ---- offline ---- */
+.offline-banner {
+    position: sticky; top: 0; z-index: 25; background: var(--yellow-bg); color: var(--text); font-size: .85rem;
+    padding: .45rem 1rem .45rem 3.2rem; text-align: center; border-bottom: 1px solid var(--line);
+}
+@media (min-width: 901px) { .offline-banner { padding-left: 1rem; } }
+
 /* ---- toast ---- */
 .toast {
     position: fixed; bottom: 1.25rem; left: 50%; transform: translateX(-50%);
