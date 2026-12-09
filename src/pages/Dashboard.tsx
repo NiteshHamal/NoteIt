@@ -236,7 +236,7 @@ function RecentPages({ notes }: { notes: Note[] }) {
         <>
             {recent.map((n) => (
                 <Link key={n.id} className="page-card" to={'/notes/' + n.id}>
-                    <span className={'page-card-top c-' + colorFor(n.id)} />
+                    <span className={'page-card-top ' + (n.cover ? 'cover-' + n.cover : 'c-' + colorFor(n.id))} />
                     <span className="page-card-icon">{n.icon || '📄'}</span>
                     <span className="page-card-title">{n.title || 'Untitled'}</span>
                     <span className="page-card-meta">{n.is_pinned ? '★ · ' : ''}{fmtRelative(n.updated_at)}</span>

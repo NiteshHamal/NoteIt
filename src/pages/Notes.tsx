@@ -17,18 +17,16 @@ import { api } from '../lib/api';
 import { fmtDateTime } from '../lib/format';
 import { useShortcuts } from '../lib/shortcuts';
 import type { Item, Note, Page } from '../lib/types';
-import { CornerDownRight, Ellipsis, FilePlus, Plus, Star, Trash2 } from '../components/icons';
+import { CornerDownRight, Ellipsis, FilePlus, ImageIcon, Plus, Shuffle, Smile, Star, Trash2 } from '../components/icons';
+import { ALL_EMOJIS, COVERS, EMOJI_GROUPS } from '../lib/pageStyle';
 
 const DEFAULT_ICON = '📄';
-const EMOJIS = ['📄', '📝', '📘', '📗', '📕', '📙', '📓', '📒', '📚', '🗂️', '📁', '📌', '⭐', '💡', '🧠', '🎯',
-    '✅', '📅', '⏰', '🚀', '🛠️', '💻', '☁️', '🔒', '🧪', '📊', '📈', '💬', '✏️', '🎓', '🏠', '❤️',
-    '🔥', '🌱', '🎨', '🎵', '✈️', '🍕', '☕', '💰', '🧾', '🏃', '🐞', '🔗', '🧩', '📷', '🌍', '🙂'];
 const EXPANDED_KEY = 'noteit.expanded';
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 type Pages = Map<number, Note>;
 interface Dirty { id: number; title: boolean; body: boolean }
-type Menu = { kind: 'page' | 'move' | 'emoji'; anchor: HTMLElement } | null;
+type Menu = { kind: 'page' | 'move' | 'emoji' | 'cover'; anchor: HTMLElement } | null;
 
 const titleOf = (note: Note | undefined | null) => (note?.title && note.title.trim()) || 'Untitled';
 const iconOf = (note: Note | undefined | null) => note?.icon || DEFAULT_ICON;
@@ -508,15 +506,30 @@ export function Notes() {
             )}
 
             {/* Always in the DOM: the editor instance lives as long as this page. */}
-            <article className="page" hidden={!current}>
+            <article className={'page' + (current?.cover ? ' has-cover' : '')} hidden={!current}>
+                {current?.cover && (
+                    <div className={'page-cover cover-' + current.cover}>
+                        <div className="cover-actions">
+                            <button type="button" onClick={(e) => setMenu(menu?.kind === 'cover' ? null : { kind: 'cover', anchor: e.currentTarget })}>Change cover</button>
+                            <button type="button" onClick={() => change({ cover: null })}>Remove</button>
+                        </div>
+                    </div>
+                )}
                 <div className="note-head">
-                    {current?.icon ? (
+                    {current?.icon && (
                         <button type="button" className="page-icon" title="Change icon" aria-label="Change icon"
                             onClick={(e) => setMenu(menu?.kind === 'emoji' ? null : { kind: 'emoji', anchor: e.currentTarget })}>{current.icon}</button>
-                    ) : (
-                        <button type="button" className="ghost-action add-icon"
-                            onClick={(e) => setMenu(menu?.kind === 'emoji' ? null : { kind: 'emoji', anchor: e.currentTarget })}>☺ Add icon</button>
                     )}
+                    <div className="head-actions">
+                        {!current?.icon && (
+                            <button type="button" className="ghost-action"
+                                onClick={(e) => setMenu(menu?.kind === 'emoji' ? null : { kind: 'emoji', anchor: e.currentTarget })}><Smile /> Add icon</button>
+                        )}
+                        {!current?.cover && (
+                            <button type="button" className="ghost-action"
+                                onClick={(e) => setMenu(menu?.kind === 'cover' ? null : { kind: 'cover', anchor: e.currentTarget })}><ImageIcon /> Add cover</button>
+                        )}
+                    </div>
                     <h1 ref={titleRef} className="page-title" contentEditable suppressContentEditableWarning spellCheck
                         data-placeholder="Untitled"
                         onKeyDown={onTitleKeyDown} onPaste={onTitlePaste} onInput={onTitleInput} onBlur={() => flush()} />
@@ -573,14 +586,55 @@ export function Notes() {
 
             {menu?.kind === 'emoji' && current && (
                 <Popover anchor={menu.anchor} className="emoji-picker" onClose={() => setMenu(null)}>
-                    <div className="emoji-grid">
-                        {EMOJIS.map((e) => (
-                            <button key={e} type="button" aria-label={e} onClick={() => { setMenu(null); change({ icon: e }); }}>{e}</button>
-                        ))}
-                    </div>
-                    <button type="button" className="btn small ghost" onClick={() => { setMenu(null); change({ icon: null }); }}>Remove icon</button>
+                    <EmojiPicker hasIcon={!!current.icon} onPick={(icon) => { setMenu(null); change({ icon }); }} />
                 </Popover>
             )}
+
+            {menu?.kind === 'cover' && current && (
+                <Popover anchor={menu.anchor} align={current.cover ? 'right' : 'left'} className="cover-picker" onClose={() => setMenu(null)}>
+                    <div className="menu-title">Cover</div>
+                    <div className="cover-grid">
+                        {COVERS.map((c) => (
+                            <button key={c} type="button" className={'cover-swatch cover-' + c + (current.cover === c ? ' current' : '')}
+                                aria-label={c + ' cover'} aria-pressed={current.cover === c} title={c}
+                                onClick={() => { setMenu(null); change({ cover: c }); }} />
+                        ))}
+                    </div>
+                </Popover>
+            )}
+        </>
+    );
+}
+
+/** Page icon picker: search by keyword, grouped emoji, a random pick, and remove. */
+function EmojiPicker({ hasIcon, onPick }: { hasIcon: boolean; onPick: (icon: string | null) => void }) {
+    const [query, setQuery] = useState('');
+    const q = query.trim().toLowerCase();
+    const groups = q
+        ? [{ name: 'Results', items: EMOJI_GROUPS.flatMap((g) => g.items).filter(([, words]) => words.includes(q)) }]
+        : EMOJI_GROUPS;
+    return (
+        <>
+            <div className="emoji-top">
+                <input type="search" placeholder="Search icons…" aria-label="Search icons" autoFocus value={query} onChange={(e) => setQuery(e.target.value)} />
+                <button type="button" className="icon-btn" title="Random icon" aria-label="Random icon"
+                    onClick={() => onPick(ALL_EMOJIS[Math.floor(Math.random() * ALL_EMOJIS.length)])}><Shuffle /></button>
+            </div>
+            <div className="emoji-scroll">
+                {groups.map((g) => (
+                    <section key={g.name}>
+                        <div className="menu-title">{g.name}</div>
+                        {g.items.length ? (
+                            <div className="emoji-grid">
+                                {g.items.map(([e, words]) => (
+                                    <button key={e} type="button" aria-label={words.split(' ')[0]} title={words.split(' ')[0]} onClick={() => onPick(e)}>{e}</button>
+                                ))}
+                            </div>
+                        ) : <div className="menu-empty">No icons match “{query}”.</div>}
+                    </section>
+                ))}
+            </div>
+            {hasIcon && <button type="button" className="btn small ghost emoji-remove" onClick={() => onPick(null)}>Remove icon</button>}
         </>
     );
 }

@@ -10,6 +10,8 @@ export interface Note {
     id: number;
     title: string;
     icon: string | null;
+    /** Colour band above the page title (a name from lib/pageStyle COVERS), or null. */
+    cover: string | null;
     parent_id: number | null;
     body: string | null;
     body_html: string;
