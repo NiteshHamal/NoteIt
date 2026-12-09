@@ -168,7 +168,11 @@
             renderTodos();
         } catch (error) {
             $('agenda').innerHTML = `<p class="error">${esc(error.message)}</p>`;
+            ['stat-notes', 'stat-todos', 'stat-overdue', 'stat-events'].forEach((id) => { $(id).textContent = '–'; });
+            $('dash-todos').innerHTML = '';
+            $('recent-pages').innerHTML = '';
         }
+        ['agenda', 'dash-todos'].forEach((id) => $(id).removeAttribute('aria-busy'));
     }
 
     // ---- reminders (notifier microservice) ---------------------------------------------------

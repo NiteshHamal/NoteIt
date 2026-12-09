@@ -423,9 +423,14 @@
             todos = response.data;
             sortTodos();
             render();
+            $('todo-rows').removeAttribute('aria-busy');
             if (params.has('new')) $('todo-new').click();
             const openId = Number(params.get('open'));
             if (openId && find(openId)) openPeek(openId);
         })
-        .catch((error) => showError(error.message));
+        .catch((error) => {
+            $('todo-rows').innerHTML = '';
+            $('todo-rows').removeAttribute('aria-busy');
+            showError(error.message);
+        });
 })();

@@ -36,7 +36,7 @@
             <span class="db-cell c-pri" role="columnheader">◉&nbsp; Priority</span>
             <span class="db-cell c-act" role="columnheader"></span>
         </div>
-        <div id="todo-rows"></div>
+        <div id="todo-rows" aria-busy="true"><div class="sk-row" role="presentation"><span class="sk round"></span><span class="sk" style="--w:45%"></span></div><div class="sk-row" role="presentation"><span class="sk round"></span><span class="sk" style="--w:60%"></span></div><div class="sk-row" role="presentation"><span class="sk round"></span><span class="sk" style="--w:35%"></span></div><div class="sk-row" role="presentation"><span class="sk round"></span><span class="sk" style="--w:50%"></span></div></div>
         <form id="todo-form" class="db-row db-new" autocomplete="off">
             <span class="db-cell c-check quick-plus">＋</span>
             <input id="todo-title" class="db-cell c-name cell-input" type="text" maxlength="150" placeholder="New to-do" aria-label="New to-do title">

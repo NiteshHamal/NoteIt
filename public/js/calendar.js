@@ -26,6 +26,7 @@
     const hiddenEvents = new Set();                          // deleted, waiting for the Undo window to pass
     let clashKeys = new Set();
     let editingId = null;
+    let loading = true;     // until the first answer: the list view shows placeholders
 
     // ---------------------------------------------------------------------------------------------
     // dates
@@ -69,7 +70,8 @@
 
     async function load() {
         const { from, to } = range();
-        renderTitle();
+        if (loading) render(); // empty grid straight away instead of a blank page
+        else renderTitle();
         try {
             const response = await api.get('/calendar' + qs({ from: from.toISOString(), to: to.toISOString() }));
             loaded = response.data;
@@ -77,6 +79,7 @@
         } catch (error) {
             showError(error.message);
         }
+        loading = false;
         render();
     }
 
@@ -230,6 +233,13 @@
 
     /** List view: one section per day that has something on it, for the focused month. */
     function renderAgenda() {
+        if (loading) {
+            $('cal-agenda').innerHTML = [...Array(4)].map(() => `<section class="agenda-group" aria-hidden="true">
+                <header class="agenda-head"><span class="sk" style="--w:180px"></span></header>
+                <div class="sk-row"><span class="sk" style="--w:70px"></span><span class="sk round"></span><span class="sk" style="--w:45%"></span></div>
+            </section>`).join('');
+            return;
+        }
         const days = groupByDay();
         const todayKey = dayKey(new Date());
         const keys = Object.keys(days).sort();

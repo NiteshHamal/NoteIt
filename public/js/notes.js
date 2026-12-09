@@ -304,6 +304,7 @@
         current = null;
         $('page').hidden = true;
         $('empty-state').hidden = false;
+        $('page-skeleton').hidden = true;
         $('pin-btn').hidden = true;
         $('menu-btn').hidden = true;
         $('crumbs').innerHTML = '';
@@ -326,6 +327,7 @@
         closePopovers();
 
         $('empty-state').hidden = true;
+        $('page-skeleton').hidden = true;
         $('page').hidden = false;
         $('pin-btn').hidden = false;
         $('menu-btn').hidden = false;

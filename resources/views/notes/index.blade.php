@@ -20,7 +20,7 @@
             <span id="tree-label">Pages</span>
             <button id="note-new" type="button" class="icon-btn" title="New page" aria-label="New page">＋</button>
         </div>
-        <ul id="page-tree" class="tree" aria-label="Pages"></ul>
+        <ul id="page-tree" class="tree" aria-label="Pages"><li class="sk-tree" aria-hidden="true"><span class="sk round"></span><span class="sk" style="--w:70%"></span></li><li class="sk-tree" aria-hidden="true"><span class="sk round"></span><span class="sk" style="--w:55%"></span></li><li class="sk-tree" aria-hidden="true"><span class="sk round"></span><span class="sk" style="--w:62%"></span></li></ul>
         <button id="note-new-bottom" type="button" class="tree-add">＋ New page</button>
     </div>
 @endsection
@@ -38,6 +38,11 @@
         <h2>No page selected</h2>
         <p class="muted">Pick a page from the sidebar or start a new one.</p>
         <button id="empty-new" type="button" class="btn primary">＋ New page</button>
+    </div>
+
+    <div id="page-skeleton" class="page sk-page" aria-busy="true" aria-label="Loading page">
+        <span class="sk icon"></span><span class="sk title"></span>
+        <span class="sk" style="--w:90%"></span><span class="sk" style="--w:75%"></span><span class="sk" style="--w:82%"></span><span class="sk" style="--w:40%"></span>
     </div>
 
     <article id="page" class="page" hidden>

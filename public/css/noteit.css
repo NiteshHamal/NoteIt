@@ -35,8 +35,8 @@
     --underline: rgba(55, 53, 47, .25);
     --inline-code-bg: rgba(135, 131, 120, .15);
     --inline-code-fg: #eb5757;
-    --shimmer-a: #f4f4f2;
-    --shimmer-b: #fafaf9;
+    --shimmer-a: #ececea;
+    --shimmer-b: #f6f6f4;
     --star: #cb912f;
     --red-bg: #fdebec;    --red-fg: #c4332f;
     --yellow-bg: #fbf3db; --yellow-fg: #956400;
@@ -562,8 +562,25 @@ textarea { resize: vertical; }
 .page-card-meta { margin-top: auto; padding: 0 .8rem .6rem; font-size: .75rem; color: var(--faint); }
 .page-card.empty { justify-content: center; align-items: center; color: var(--muted); border-style: dashed; }
 .page-card.empty .page-card-icon { margin: 0; }
-.skeleton-card { height: 132px; border-radius: 10px; background: linear-gradient(90deg, var(--shimmer-a), var(--shimmer-b), var(--shimmer-a)); background-size: 200% 100%; animation: shimmer 1.2s infinite; }
+.skeleton-card { height: 132px; border-radius: 10px; }
+/* Loading placeholders: grey shapes where content will appear (replaced as soon as the data arrives). */
+.skeleton-card, .sk {
+    background: linear-gradient(90deg, var(--shimmer-a), var(--shimmer-b), var(--shimmer-a)); background-size: 200% 100%;
+    animation: shimmer 1.2s infinite;
+}
 @keyframes shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .skeleton-card, .sk { animation: none; } }
+.sk { display: block; border-radius: 4px; height: .8rem; width: var(--w, 100%); }
+.sk.round { border-radius: 50%; width: 16px; height: 16px; flex: none; }
+.sk.num { display: inline-block; width: 1.6rem; height: 1.35rem; vertical-align: middle; }
+.sk-row { display: flex; align-items: center; gap: .7rem; padding: .55rem .4rem; }
+.sk-row .sk:not(.round) { flex: 0 1 var(--w, 60%); }
+.sidebar .sk { background-image: linear-gradient(90deg, var(--active), var(--hover), var(--active)); }
+.sk-tree { display: flex; align-items: center; gap: .5rem; padding: .35rem .5rem; list-style: none; }
+.sk-page { padding-top: 5.5rem; }
+.sk-page .sk { margin-bottom: .85rem; }
+.sk-page .sk.title { height: 2.2rem; width: 55%; margin-bottom: 2rem; }
+.sk-page .sk.icon { width: 64px; height: 64px; border-radius: 12px; margin-bottom: 1.3rem; }
 
 .agenda-day { display: grid; grid-template-columns: 92px 1fr; gap: .5rem; padding: .45rem 0; border-bottom: 1px solid var(--soft); }
 .agenda-day:last-child { border-bottom: 0; }
