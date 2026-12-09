@@ -123,11 +123,19 @@ a { color: var(--primary); }
 .error { color: var(--danger); margin: .25rem 0; }
 [hidden] { display: none !important; }
 
+/* Page switches cross-fade (same-origin navigations, where supported); the sidebar stays still. */
+@view-transition { navigation: auto; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .14s; }
+@media (prefers-reduced-motion: reduce) {
+    @view-transition { navigation: none; }
+}
+
 /* ============================================================ app shell */
 
 body.app { display: flex; min-height: 100vh; }
 
 .sidebar {
+    view-transition-name: sidebar;
     width: var(--sidebar-w); flex: none; background: var(--sidebar); border-right: 1px solid var(--line);
     height: 100vh; position: sticky; top: 0; display: flex; flex-direction: column; font-size: 14px;
 }

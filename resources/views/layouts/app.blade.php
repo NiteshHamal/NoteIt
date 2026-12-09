@@ -8,6 +8,16 @@
     <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
     @include('partials.theme')
     <link rel="stylesheet" href="{{ asset('css/noteit.css') }}">
+    {{-- Faster page switches: fetch a page's HTML as soon as its link is hovered or pressed (Chromium; others ignore it).
+         Prefetch only, not prerender, so a page's scripts and data still load fresh when it is opened. --}}
+    <script type="speculationrules">
+        {
+            "prefetch": [{
+                "where": { "href_matches": "/*" },
+                "eagerness": "moderate"
+            }]
+        }
+    </script>
 </head>
 <body class="app">
     <aside id="sidebar" class="sidebar" aria-label="Sidebar">
