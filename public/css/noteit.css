@@ -850,6 +850,15 @@ dialog::backdrop { background: rgba(15, 15, 15, .25); }
     box-shadow: inset 3px 0 0 var(--c-solid); display: flex; flex-direction: column; z-index: 1;
 }
 .week-ev:hover { filter: brightness(.96); z-index: 2; }
+
+/* drag to move / resize (calendar) */
+@media (min-width: 701px) { .ev[data-event-id], .week-ev { touch-action: none; } }
+.week-ev .resize { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; cursor: ns-resize; }
+.ev.dragging { opacity: .4; }
+.week-ev.dragging { z-index: 5; box-shadow: inset 3px 0 0 var(--c-solid), var(--shadow); filter: none; }
+.drag-ghost { position: fixed; z-index: 90; pointer-events: none; box-shadow: var(--shadow); opacity: .95; transform: rotate(-1.5deg); }
+.cal-day.drop { background: var(--primary-soft); box-shadow: inset 0 0 0 2px var(--primary); }
+body.cal-dragging, body.cal-dragging * { cursor: grabbing !important; user-select: none; }
 .week-ev strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .week-ev span { opacity: .8; white-space: nowrap; }
 .week-ev.short { flex-direction: row; align-items: center; gap: .3rem; padding-top: 0; padding-bottom: 0; }

@@ -114,7 +114,7 @@
 
     function eventChip(o) {
         const clash = clashKeys.has(occKey(o));
-        return `<button type="button" class="ev c-${colorFor(o.event_id)} ${clash ? 'clash' : ''}" data-event-id="${o.event_id}" title="${esc(o.title)} · ${esc(fmtTime(o.start))}–${esc(fmtTime(o.end))}${clash ? ' · overlaps another event' : ''}">
+        return `<button type="button" class="ev c-${colorFor(o.event_id)} ${clash ? 'clash' : ''}" data-event-id="${o.event_id}" data-start="${esc(o.start)}" data-end="${esc(o.end)}" title="${esc(o.title)} · ${esc(fmtTime(o.start))}–${esc(fmtTime(o.end))}${clash ? ' · overlaps another event' : ''}">
             <span class="ev-time">${esc(fmtTime(o.start))}</span> <span class="ev-name">${esc(o.title)}</span>${o.is_recurring ? '<span class="ev-rec">↻</span>' : ''}${clash ? '<span class="ev-warn">⚠</span>' : ''}
         </button>`;
     }
@@ -211,11 +211,12 @@
             const blocks = layoutDay(items).map(({ o, top, height, col, cols }) => {
                 const clash = clashKeys.has(occKey(o));
                 const short = height < 40;
-                return `<button type="button" class="week-ev c-${colorFor(o.event_id)} ${clash ? 'clash' : ''} ${short ? 'short' : ''}" data-event-id="${o.event_id}"
+                return `<button type="button" class="week-ev c-${colorFor(o.event_id)} ${clash ? 'clash' : ''} ${short ? 'short' : ''}" data-event-id="${o.event_id}" data-start="${esc(o.start)}" data-end="${esc(o.end)}"
                     style="top:${top}px;height:${height - 2}px;left:calc(${(100 / cols) * col}% + 2px);width:calc(${100 / cols}% - 4px)"
                     title="${esc(o.title)} · ${esc(fmtTime(o.start))}–${esc(fmtTime(o.end))}${clash ? ' · overlaps another event' : ''}">
                     <strong>${clash ? '⚠ ' : ''}${esc(o.title)}${o.is_recurring ? ' ↻' : ''}</strong>
                     <span>${esc(fmtTime(o.start))}${short ? '' : ' – ' + esc(fmtTime(o.end))}</span>
+                    <span class="resize" aria-hidden="true"></span>
                 </button>`;
             }).join('');
 
@@ -489,6 +490,7 @@
     // clicks anywhere on the calendar: an event, "more", the + on a day, or empty space
     document.querySelector('.cal-page').addEventListener('click', (event) => {
         if (event.target.closest('dialog')) return;
+        if (Date.now() - dragEndedAt < 300) return; // the click that ends a drag
 
         // Phone month grid: the bars are too small to aim at, so any tap opens that day in the list.
         const phoneDay = narrow.matches && view === 'month' && event.target.closest('[data-day]');
@@ -515,6 +517,166 @@
         if (col && event.target === col) {
             const minutes = Math.floor((event.offsetY / HOUR_PX) * 60 / 30) * 30; // snap to 30 minutes
             newEventAt(parseKey(col.dataset.col), Math.floor(minutes / 60), minutes % 60);
+        }
+    });
+
+    // ---------------------------------------------------------------------------------------------
+    // drag to move (month: to another day; week: to another day/time) and drag the bottom edge to resize (week)
+    // A recurring event moves as a whole series, like editing it in the dialog. Undo puts it back.
+    // ---------------------------------------------------------------------------------------------
+
+    const SNAP_MIN = 15;
+    let drag = null;
+    let dragEndedAt = 0;
+
+    function minutesAt(col, clientY) {
+        const y = clientY - col.getBoundingClientRect().top;
+        return Math.max(0, Math.min(24 * 60 - SNAP_MIN, Math.round((y / HOUR_PX) * 60 / SNAP_MIN) * SNAP_MIN));
+    }
+
+    function shiftIso(iso, ms) {
+        return new Date(new Date(iso).getTime() + ms).toISOString();
+    }
+
+    /** Moving by whole days keeps the wall-clock time across daylight-saving changes. */
+    function shiftDays(iso, days) {
+        const d = new Date(iso);
+        d.setDate(d.getDate() + days);
+        return d.toISOString();
+    }
+
+    document.querySelector('.cal-page').addEventListener('pointerdown', (event) => {
+        if (event.button !== 0 || narrow.matches || view === 'agenda') return;
+        const chip = event.target.closest('.ev[data-event-id], .week-ev[data-event-id]');
+        if (!chip) return;
+        drag = {
+            chip,
+            id: Number(chip.dataset.eventId),
+            start: chip.dataset.start,
+            end: chip.dataset.end,
+            resize: !!event.target.closest('.resize'),
+            x: event.clientX,
+            y: event.clientY,
+            grabOffset: chip.classList.contains('week-ev') ? event.clientY - chip.getBoundingClientRect().top : 0,
+            moving: false,
+            ghost: null,
+            target: null,
+        };
+    });
+
+    document.addEventListener('pointermove', (event) => {
+        if (!drag) return;
+        if (!drag.moving) {
+            if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5) return;
+            drag.moving = true;
+            document.body.classList.add('cal-dragging');
+            drag.chip.classList.add('dragging');
+            if (view === 'month') {
+                drag.ghost = drag.chip.cloneNode(true);
+                drag.ghost.classList.add('drag-ghost');
+                drag.ghost.style.width = drag.chip.offsetWidth + 'px';
+                document.body.append(drag.ghost);
+            }
+        }
+        event.preventDefault();
+        const under = document.elementFromPoint(event.clientX, event.clientY);
+
+        if (view === 'month') {
+            drag.ghost.style.left = event.clientX - 12 + 'px';
+            drag.ghost.style.top = event.clientY - 10 + 'px';
+            const day = under && under.closest('[data-day]');
+            document.querySelectorAll('.cal-day.drop').forEach((n) => n !== day && n.classList.remove('drop'));
+            if (day) day.classList.add('drop');
+            drag.target = day ? day.dataset.day : null;
+            return;
+        }
+
+        // week view: the block itself follows the pointer, snapped to 15 minutes
+        const length = (new Date(drag.end) - new Date(drag.start)) / 60000;
+        if (drag.resize) {
+            const col = drag.chip.parentElement;
+            const startMin = (new Date(drag.start) - parseKey(col.dataset.col)) / 60000;
+            const y = event.clientY - col.getBoundingClientRect().top;
+            const endMin = Math.min(24 * 60, Math.max(startMin + SNAP_MIN, Math.round((y / HOUR_PX) * 60 / SNAP_MIN) * SNAP_MIN));
+            drag.chip.style.height = ((endMin - startMin) / 60) * HOUR_PX - 2 + 'px';
+            drag.target = { day: col.dataset.col, endMin };
+            return;
+        }
+        const col = under && under.closest('[data-col]');
+        if (!col) return;
+        if (drag.chip.parentElement !== col) col.append(drag.chip);
+        const minutes = minutesAt(col, event.clientY - drag.grabOffset + 4);
+        drag.chip.style.top = (minutes / 60) * HOUR_PX + 'px';
+        drag.chip.style.left = '2px';
+        drag.chip.style.width = 'calc(100% - 4px)';
+        drag.chip.querySelector('span').textContent = new Date(2000, 0, 1, 0, minutes).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            + ' – ' + new Date(2000, 0, 1, 0, minutes + length).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        drag.target = { day: col.dataset.col, minutes };
+    });
+
+    async function finishDrag() {
+        const d = drag;
+        drag = null;
+        document.body.classList.remove('cal-dragging');
+        document.querySelectorAll('.cal-day.drop').forEach((n) => n.classList.remove('drop'));
+        if (!d || !d.moving) return;
+        dragEndedAt = Date.now();
+        if (d.ghost) d.ghost.remove();
+        d.chip.classList.remove('dragging');
+        if (!d.target) { render(); return; }
+
+        // how far the occurrence moved (or how much longer it got)
+        let startShift = 0;
+        let endShift = 0;
+        let days = 0;
+        if (view === 'month') {
+            days = Math.round((parseKey(d.target) - startOfDay(new Date(d.start))) / 86400000);
+        } else if (d.resize) {
+            const newEnd = parseKey(d.target.day).getTime() + d.target.endMin * 60000;
+            endShift = newEnd - new Date(d.end).getTime();
+        } else {
+            const newStart = parseKey(d.target.day).getTime() + d.target.minutes * 60000;
+            startShift = endShift = newStart - new Date(d.start).getTime();
+        }
+        if (!days && !startShift && !endShift) { render(); return; }
+
+        try {
+            const series = (await api.get('/events/' + d.id)).data;
+            const before = { starts_at: series.starts_at, ends_at: series.ends_at, recurrence_until: series.recurrence_until ? series.recurrence_until.slice(0, 10) : null };
+            const after = days
+                ? { starts_at: shiftDays(series.starts_at, days), ends_at: shiftDays(series.ends_at, days) }
+                : { starts_at: shiftIso(series.starts_at, startShift), ends_at: shiftIso(series.ends_at, endShift) };
+            if (series.recurrence !== 'none' && before.recurrence_until && (days || startShift)) {
+                const until = parseKey(before.recurrence_until);
+                until.setDate(until.getDate() + (days || Math.round(startShift / 86400000)));
+                after.recurrence_until = dayKey(until);
+            }
+            await api.patch('/events/' + d.id, after);
+            await load();
+            const what = d.resize ? 'Changed the length of' : 'Moved';
+            toast(`${what} "${series.title}"${series.recurrence !== 'none' ? ' (every repeat)' : ''}`, {
+                label: 'Undo',
+                onClick: async () => {
+                    try {
+                        await api.patch('/events/' + d.id, before);
+                        await load();
+                    } catch (error) {
+                        toast(error.message);
+                    }
+                },
+            }, 6000);
+        } catch (error) {
+            toast(error.message);
+            await load();
+        }
+    }
+
+    document.addEventListener('pointerup', finishDrag);
+    document.addEventListener('pointercancel', finishDrag);
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && drag && drag.moving) {
+            drag.target = null;
+            finishDrag();
         }
     });
 

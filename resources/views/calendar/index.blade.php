@@ -39,7 +39,7 @@
 
     <div id="cal-agenda" class="cal-agenda" hidden></div>
 
-    <p class="cal-hint muted small">Click a day or a time slot to add an event · click an event to edit it · ☐ is a to-do due that day</p>
+    <p class="cal-hint muted small">Click a day or a time slot to add an event · click an event to edit it, drag it to move it (or its bottom edge in week view to change its length) · ☐ is a to-do due that day</p>
 
     {{-- Event editor --}}
     <dialog id="event-dialog" class="modal" aria-labelledby="event-title">
