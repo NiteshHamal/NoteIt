@@ -562,7 +562,6 @@ textarea { resize: vertical; }
 .callout-icon { display: inline-flex; padding-top: .15rem; color: var(--yellow-fg); }
 .callout-icon .lucide { width: 1.1rem; height: 1.1rem; }
 .callout a { color: inherit; font-weight: 500; }
-.clash-list { margin: .3rem 0 0; padding-left: 1rem; }
 .link-btn { border: 0; background: none; padding: 0; font: inherit; font-weight: 500; color: inherit; text-decoration: underline; cursor: pointer; }
 
 /* segmented control */
@@ -808,6 +807,16 @@ dialog::backdrop { background: rgba(15, 15, 15, .25); }
 @media (max-width: 900px) { .cal-page { height: auto; padding: 3.6rem .7rem 1rem; } }
 .cal-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: .9rem; }
 .cal-title { font-size: 1.6rem; font-weight: 400; margin: 0; }
+.cal-title-row { display: flex; align-items: center; gap: .7rem; min-width: 0; }
+.clash-chip {
+    display: inline-flex; align-items: center; gap: .3rem; padding: .18rem .55rem; border: 0; border-radius: 999px;
+    background: var(--yellow-bg); color: var(--yellow-fg); font: inherit; font-size: .8rem; font-weight: 500; cursor: pointer; white-space: nowrap;
+}
+.clash-chip:hover, .clash-chip[aria-expanded="true"] { filter: brightness(.96); box-shadow: inset 0 0 0 1px currentColor; }
+.clash-pop { width: min(380px, calc(100vw - 16px)); }
+.clash-pop > button { align-items: flex-start; }
+.clash-item { display: flex; flex-direction: column; gap: .1rem; line-height: 1.35; }
+.clash-item strong { font-weight: 600; }
 .cal-title strong { font-weight: 700; }
 .cal-controls { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
 .nav-btn { font-size: 1.3rem; padding: .1rem .5rem; }

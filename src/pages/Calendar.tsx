@@ -16,6 +16,7 @@ import { EventDialog, type EventDraft } from './EventDialog';
 import { useDocumentTitle } from '../lib/useDocumentTitle';
 import { ChevronLeft, ChevronRight, Plus, TriangleAlert } from '../components/icons';
 import { TodoMark } from '../components/Bits';
+import { Popover } from '../components/Popover';
 
 const MAX_PER_DAY = 3;
 const HOUR_PX = 48;
@@ -143,6 +144,7 @@ export function Calendar() {
     const [reloads, setReloads] = useState(0);
     const [hidden, setHidden] = useState<Set<number>>(new Set());
     const [draft, setDraft] = useState<EventDraft | null>(null);
+    const [clashAnchor, setClashAnchor] = useState<HTMLButtonElement | null>(null);
     const [drag, setDrag] = useState<DragView | null>(null);
     const [, setTick] = useState(0);
 
@@ -695,7 +697,28 @@ export function Calendar() {
     return (
         <>
             <header className="cal-top">
-                <h1 className="cal-title">{title}</h1>
+                <div className="cal-title-row">
+                    <h1 className="cal-title">{title}</h1>
+                    {conflicts.length > 0 && (
+                        <button type="button" className="clash-chip" aria-haspopup="true" aria-expanded={!!clashAnchor}
+                            onClick={(e) => setClashAnchor(clashAnchor ? null : e.currentTarget)}>
+                            <TriangleAlert /> {conflicts.length} clash{conflicts.length === 1 ? '' : 'es'}
+                        </button>
+                    )}
+                </div>
+                {clashAnchor && conflicts.length > 0 && (
+                    <Popover anchor={clashAnchor} className="clash-pop" onClose={() => setClashAnchor(null)}>
+                        <div className="menu-title">Overlapping events this {view === 'week' ? 'week' : 'month'}</div>
+                        {conflicts.map((c) => (
+                            <button key={occKey(c.first) + occKey(c.second)} type="button" onClick={() => { setClashAnchor(null); editEvent(c.first.event_id); }}>
+                                <span className="clash-item">
+                                    <span><strong>{c.first.title}</strong> overlaps <strong>{c.second.title}</strong></span>
+                                    <span className="muted small">{fmtDay(c.first.start)} · {fmtTime(c.first.start)}–{fmtTime(c.first.end)} / {fmtTime(c.second.start)}–{fmtTime(c.second.end)}</span>
+                                </span>
+                            </button>
+                        ))}
+                    </Popover>
+                )}
                 <div className="cal-controls">
                     <button type="button" className="btn small" onClick={goToday}>Today</button>
                     <button type="button" className="icon-btn nav-btn" aria-label="Previous" onClick={() => step(-1)}><ChevronLeft /></button>
@@ -712,25 +735,6 @@ export function Calendar() {
                 </div>
             </header>
 
-            {conflicts.length > 0 && (
-                <div className="callout warn">
-                    <span className="callout-icon"><TriangleAlert /></span>
-                    <div>
-                        <strong>{conflicts.length} clash{conflicts.length === 1 ? '' : 'es'} in this {view === 'week' ? 'week' : 'month'}</strong>
-                        <ul className="clash-list">
-                            {conflicts.slice(0, 3).map((c) => (
-                                <li key={occKey(c.first) + occKey(c.second)}>
-                                    <button type="button" className="link-btn" onClick={() => editEvent(c.first.event_id)}>{c.first.title}</button>
-                                    {' '}overlaps{' '}
-                                    <button type="button" className="link-btn" onClick={() => editEvent(c.second.event_id)}>{c.second.title}</button>
-                                    <span className="muted"> · {fmtDay(c.first.start)}, {fmtTime(c.first.start)}–{fmtTime(c.first.end)} / {fmtTime(c.second.start)}–{fmtTime(c.second.end)}</span>
-                                </li>
-                            ))}
-                        </ul>
-                        {conflicts.length > 3 && <span className="muted small">and {conflicts.length - 3} more</span>}
-                    </div>
-                </div>
-            )}
             {error && <p className="error">{error}</p>}
 
             {view === 'month' ? renderMonth() : view === 'week' ? renderWeek() : renderAgenda()}
