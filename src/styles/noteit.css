@@ -511,15 +511,14 @@ textarea { resize: vertical; }
 
 /* ============================================================ page frame (dashboard, to-dos) */
 
-.page-wrap { max-width: 980px; margin: 0 auto; padding: 4rem 3rem 5rem; }
+.page-wrap { max-width: 980px; margin: 0 auto; padding: 2.6rem 3rem 5rem; }
 .page-wrap.wide { max-width: 1100px; }
 @media (max-width: 900px) { .page-wrap { padding: 3.6rem 1.1rem 3rem; } }
 
-.hero { margin-bottom: 1.6rem; }
-.hero-icon { font-size: 3.4rem; line-height: 1.1; margin-bottom: .4rem; color: var(--faint); }
-.hero-icon .lucide { width: 3rem; height: 3rem; stroke-width: 1.5; }
-.hero h1 { font-size: 2.4rem; margin: 0; letter-spacing: -.015em; }
-.hero-sub { color: var(--muted); margin: .3rem 0 0; }
+.page-head { display: flex; align-items: center; gap: 1rem; margin-bottom: 1.4rem; }
+.page-head-text { flex: 1; min-width: 0; }
+.page-head h1 { font-size: 1.75rem; margin: 0; letter-spacing: -.01em; line-height: 1.2; overflow-wrap: anywhere; }
+.page-sub { color: var(--muted); margin: .2rem 0 0; font-size: .92rem; }
 
 .section-h {
     display: flex; align-items: baseline; justify-content: space-between; gap: 1rem;
@@ -1002,8 +1001,7 @@ body.guest { display: grid; place-items: center; min-height: 100vh; background: 
 .toast-action:hover { background: rgba(255, 255, 255, .12); }
 
 @media (max-width: 700px) {
-    .hero h1 { font-size: 1.85rem; overflow-wrap: anywhere; }
-    .hero-icon { font-size: 2.6rem; }
+    .page-head h1 { font-size: 1.45rem; }
 }
 
 /* React mounts into #root: let body.app / body.guest lay out its children directly. */

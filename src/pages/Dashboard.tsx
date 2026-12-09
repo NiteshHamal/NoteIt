@@ -12,7 +12,7 @@ import { colorFor, dayKey, dayLabel, fmtDay, fmtRelative, fmtTime } from '../lib
 import { useShortcuts } from '../lib/shortcuts';
 import type { CalendarWindow, Item, Note, Occurrence, Page, Todo } from '../lib/types';
 import { useDocumentTitle } from '../lib/useDocumentTitle';
-import { AlarmClock, CalendarDays, FileText, History, House, Plus, SquareCheckBig, TriangleAlert } from '../components/icons';
+import { AlarmClock, CalendarDays, FileText, History, Plus, SquareCheckBig, TriangleAlert } from '../components/icons';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -93,10 +93,11 @@ export function Dashboard() {
 
     return (
         <>
-            <header className="hero">
-                <div className="hero-icon" aria-hidden="true"><House /></div>
-                <h1>{greeting(firstName)}</h1>
-                <p className="hero-sub">{new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
+            <header className="page-head">
+                <div className="page-head-text">
+                    <h1>{greeting(firstName)}</h1>
+                    <p className="page-sub">{new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
+                </div>
             </header>
 
             {conflicts.length > 0 && (

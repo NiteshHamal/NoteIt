@@ -16,7 +16,7 @@ import { capitalize, dayLabel, fmtDateTime, fmtTime, fromLocalInput, toLocalInpu
 import { useShortcuts } from '../lib/shortcuts';
 import type { Item, Page, Priority, Todo } from '../lib/types';
 import { useDocumentTitle } from '../lib/useDocumentTitle';
-import { AlignLeft, ArrowUpRight, CalendarIcon, CircleDot, Flag, History, LayoutGrid, List, Plus, SquareCheckBig, Trash2, Type, X } from '../components/icons';
+import { AlignLeft, ArrowUpRight, CalendarIcon, CircleDot, Flag, History, LayoutGrid, List, Plus, Trash2, Type, X } from '../components/icons';
 
 const PRIORITIES: Priority[] = ['high', 'medium', 'low'];
 const STATUSES = ['all', 'open', 'overdue', 'done'] as const;
@@ -157,10 +157,12 @@ export function Todos() {
 
     return (
         <>
-            <header className="hero">
-                <div className="hero-icon" aria-hidden="true"><SquareCheckBig /></div>
-                <h1>To-dos</h1>
-                <p className="hero-sub">{summary}</p>
+            <header className="page-head">
+                <div className="page-head-text">
+                    <h1>To-dos</h1>
+                    <p className="page-sub">{summary}</p>
+                </div>
+                <button type="button" className="btn primary" onClick={startNew}><Plus /> New to-do</button>
             </header>
 
             <div className="db-bar">
@@ -182,7 +184,6 @@ export function Todos() {
 
                 <input ref={searchInput} type="search" className="db-search" placeholder="Search…" aria-label="Search to-dos"
                     value={search} onChange={(e) => setSearch(e.target.value)} />
-                <button type="button" className="btn primary" onClick={startNew}>New</button>
             </div>
 
             {view === 'list' ? (
