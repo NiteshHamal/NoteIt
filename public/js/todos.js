@@ -8,7 +8,7 @@
 (function () {
     'use strict';
 
-    const { api, qs, esc, toast, undoable, debounce, dayLabel, fmtTime, fmtDateTime, toLocalInput, fromLocalInput, priorityPill } = NoteIt;
+    const { api, qs, esc, toast, undoable, shortcut, debounce, dayLabel, fmtTime, fmtDateTime, toLocalInput, fromLocalInput, priorityPill } = NoteIt;
     const $ = (id) => document.getElementById(id);
 
     const PRIORITIES = ['high', 'medium', 'low'];
@@ -408,6 +408,13 @@
     $('todo-new').addEventListener('click', () => {
         if (view === 'board') startBoardAdd('medium');
         else $('todo-title').focus();
+    });
+
+    shortcut('n', 'New to-do', () => $('todo-new').click(), 'To-dos');
+    shortcut('f', 'Filter the list', () => $('todo-search').focus(), 'To-dos');
+    shortcut('v', 'Switch list / board', () => document.querySelector(`#todo-view [data-view="${view === 'board' ? 'list' : 'board'}"]`).click(), 'To-dos');
+    ['all', 'open', 'overdue', 'done'].forEach((name, i) => {
+        shortcut(String(i + 1), `Show ${name === 'all' ? 'all' : name}`, () => document.querySelector(`#todo-filter [data-status="${name}"]`).click(), 'To-dos');
     });
 
     // ---------------------------------------------------------------------------------------------

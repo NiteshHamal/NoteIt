@@ -5,7 +5,9 @@
 (function () {
     'use strict';
 
-    const { api, qs, esc, toast, dayKey, dayLabel, fmtTime, fmtDay, fmtRelative, fmtDateTime, colorFor, priorityPill } = NoteIt;
+    const { api, qs, esc, toast, dayKey, dayLabel, fmtTime, fmtDay, fmtRelative, fmtDateTime, colorFor, priorityPill, shortcut } = NoteIt;
+
+    shortcut('n', 'New to-do', () => document.getElementById('quick-todo-title').focus(), 'Dashboard');
     const $ = (id) => document.getElementById(id);
 
     const DAY_MS = 24 * 60 * 60 * 1000;

@@ -7,7 +7,7 @@
 (function () {
     'use strict';
 
-    const { api, esc, toast, undoable, debounce, fmtDateTime } = NoteIt;
+    const { api, esc, toast, undoable, shortcut, debounce, fmtDateTime } = NoteIt;
     const $ = (id) => document.getElementById(id);
 
     const DEFAULT_ICON = '📄';
@@ -583,6 +583,16 @@
     // ---- new page buttons --------------------------------------------------------------------
 
     ['note-new', 'note-new-bottom', 'empty-new'].forEach((id) => $(id).addEventListener('click', () => createPage(null)));
+
+    shortcut('n', 'New page', () => createPage(null), 'Notes');
+    shortcut('e', 'Continue writing (caret at the end)', () => current && editor.focusEnd(), 'Notes');
+    shortcut('⌘ S', 'Save now', null, 'Notes');
+    shortcut('/', 'Block menu (on an empty line)', null, 'Editor');
+    shortcut('⌘ B', 'Bold', null, 'Editor');
+    shortcut('⌘ I', 'Italic', null, 'Editor');
+    shortcut('⌘ E', 'Inline code', null, 'Editor');
+    shortcut('⌘ K', 'Link (with text selected)', null, 'Editor');
+    shortcut('⌘ ⇧ S', 'Strikethrough', null, 'Editor');
 
     // ---------------------------------------------------------------------------------------------
     // start

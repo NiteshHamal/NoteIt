@@ -1004,6 +1004,11 @@
                 const first = blocks()[0];
                 if (first) focusBlock(first, 0);
             },
+            /** Caret at the end of the last block. */
+            focusEnd() {
+                const all = blocks();
+                if (all.length) focusBlock(all[all.length - 1], 'end');
+            },
             /** Put the caret at the top of the page, adding an empty paragraph if the first block is not one. */
             enterFromTitle() {
                 const first = blocks()[0];

@@ -6,7 +6,7 @@
 (function () {
     'use strict';
 
-    const { api, qs, esc, dayKey, dayLabel, toLocalInput, fromLocalInput, fmtTime, fmtDay, colorFor, toast, undoable } = NoteIt;
+    const { api, qs, esc, dayKey, dayLabel, toLocalInput, fromLocalInput, fmtTime, fmtDay, colorFor, toast, undoable, shortcut } = NoteIt;
     const $ = (id) => document.getElementById(id);
 
     const MAX_PER_DAY = 3;
@@ -476,16 +476,14 @@
         if (button && button.dataset.view !== view) setView(button.dataset.view);
     });
 
-    document.addEventListener('keydown', (event) => {
-        if (dialog.open || event.target.closest('input, textarea, select, [contenteditable]')) return;
-        if (event.key === 'ArrowLeft') step(-1);
-        if (event.key === 'ArrowRight') step(1);
-        if (event.key.toLowerCase() === 't') $('cal-today').click();
-        if (event.key.toLowerCase() === 'm') setView('month');
-        if (event.key.toLowerCase() === 'w') setView('week');
-        if (event.key.toLowerCase() === 'l') setView('agenda');
-        if (event.key.toLowerCase() === 'n') { event.preventDefault(); $('cal-new').click(); }
-    });
+    shortcut('n', 'New event', () => $('cal-new').click(), 'Calendar');
+    shortcut('t', 'Go to today', () => $('cal-today').click(), 'Calendar');
+    shortcut('ArrowLeft', 'Previous month / week', () => step(-1), 'Calendar');
+    shortcut('ArrowRight', 'Next month / week', () => step(1), 'Calendar');
+    shortcut('m', 'Month view', () => setView('month'), 'Calendar');
+    shortcut('w', 'Week view', () => setView('week'), 'Calendar');
+    shortcut('l', 'List view', () => setView('agenda'), 'Calendar');
+    shortcut('Escape', 'Cancel a drag', null, 'Calendar');
 
     // clicks anywhere on the calendar: an event, "more", the + on a day, or empty space
     document.querySelector('.cal-page').addEventListener('click', (event) => {

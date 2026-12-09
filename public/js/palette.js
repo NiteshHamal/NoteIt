@@ -6,7 +6,7 @@
 (function () {
     'use strict';
 
-    const { api, qs, esc, dayKey, fmtDay, fmtDateTime, debounce } = NoteIt;
+    const { api, qs, esc, dayKey, fmtDay, fmtDateTime, debounce, shortcut, showShortcuts } = NoteIt;
     const $ = (id) => document.getElementById(id);
     const dialog = $('palette');
     if (!dialog) return;
@@ -25,6 +25,7 @@
         { icon: '📝', title: 'Go to Notes', href: '/notes', words: 'notes pages' },
         { icon: '☑️', title: 'Go to To-dos', href: '/todos', words: 'todos tasks' },
         { icon: '📅', title: 'Go to Calendar', href: '/calendar', words: 'calendar events' },
+        { icon: '⌨️', title: 'Keyboard shortcuts', meta: '?', run: () => showShortcuts(), words: 'keyboard shortcuts keys help' },
         { icon: '🌓', title: 'Change theme', meta: 'System / light / dark', run: () => $('theme-toggle')?.click(), words: 'theme dark light mode' },
     ];
 
@@ -136,6 +137,7 @@
     });
     dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
     $('palette-open').addEventListener('click', open);
+    shortcut('/', 'Search (same as ⌘K)', open, 'Anywhere');
 
     document.addEventListener('keydown', (event) => {
         if (event.defaultPrevented) return; // e.g. the editor used ⌘K to make a link
