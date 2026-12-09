@@ -9,10 +9,11 @@ import { useAuth, useUser } from '../context/AuthContext';
 import { useUi } from '../context/UiContext';
 import { useOffline } from '../lib/connection';
 import { handleShortcutKey, isMac, useShortcuts } from '../lib/shortcuts';
-import { cycleTheme, THEME_LABELS, useTheme } from '../lib/theme';
+import { setTheme, THEME_CHOICES, useTheme, type ThemeChoice } from '../lib/theme';
+import { Popover } from './Popover';
 import { Palette } from './Palette';
 import { ShortcutSheet } from './ShortcutSheet';
-import { CalendarDays, ChevronsLeft, FileText, House, Menu, Monitor, Moon, Search, SquareCheckBig, Sun } from './icons';
+import { CalendarDays, ChevronsLeft, ChevronsUpDown, FileText, House, Keyboard, LogOut, Menu, Monitor, Moon, Search, SquareCheckBig, Sun } from './icons';
 
 const SidebarSlotContext = createContext<HTMLElement | null>(null);
 
@@ -30,13 +31,11 @@ const NAV = [
 ];
 
 const THEME_ICONS = { system: Monitor, light: Sun, dark: Moon };
+const THEME_NAMES: Record<ThemeChoice, string> = { system: 'System', light: 'Light', dark: 'Dark' };
 
 export function AppLayout() {
-    const user = useUser();
-    const { logout } = useAuth();
     const { setPaletteOpen, setShortcutsOpen } = useUi();
     const offline = useOffline();
-    const theme = useTheme();
     const navigate = useNavigate();
     const location = useLocation();
     const matches = useMatches();
@@ -84,9 +83,6 @@ export function AppLayout() {
         { keys: 'g c', label: 'Go to Calendar', run: () => navigate('/calendar'), group: 'Anywhere' },
     ]);
 
-    const themeLabel = THEME_LABELS[theme];
-    const ThemeIcon = THEME_ICONS[theme];
-
     return (
         <>
             <a className="skip-link" href="#main-content">Skip to content</a>
@@ -112,12 +108,7 @@ export function AppLayout() {
                 <div className="sb-body" ref={setSlot} />
 
                 <div className="sb-foot">
-                    <span className="avatar" aria-hidden="true">{user.name.charAt(0).toUpperCase()}</span>
-                    <span className="sb-user" title={user.email}>{user.name}</span>
-                    <button type="button" className="icon-btn" aria-label={themeLabel} title={themeLabel + ' (click to change)'} onClick={cycleTheme}>
-                        <ThemeIcon />
-                    </button>
-                    <button type="button" className="btn small ghost" onClick={() => logout().then(() => navigate('/login'))}>Log out</button>
+                    <AccountMenu />
                 </div>
             </aside>
             <div className="sb-backdrop" hidden={!sidebarOpen} onClick={() => setSidebarOpen(false)} />
@@ -136,6 +127,57 @@ export function AppLayout() {
 
             <Palette />
             <ShortcutSheet />
+        </>
+    );
+}
+
+/** The sidebar footer: who is signed in, and a menu with the theme, shortcuts and log out. */
+function AccountMenu() {
+    const user = useUser();
+    const { logout } = useAuth();
+    const { setShortcutsOpen } = useUi();
+    const theme = useTheme();
+    const navigate = useNavigate();
+    const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
+    const close = () => setAnchor(null);
+
+    return (
+        <>
+            <button type="button" className="sb-account" aria-haspopup="menu" aria-expanded={!!anchor}
+                title={user.email} onClick={(e) => setAnchor(anchor ? null : e.currentTarget)}>
+                <span className="avatar" aria-hidden="true">{user.name.charAt(0).toUpperCase()}</span>
+                <span className="sb-user">{user.name}</span>
+                <ChevronsUpDown className="sb-account-caret" aria-hidden="true" />
+            </button>
+            {anchor && (
+                <Popover anchor={anchor} above className="account-menu" role="menu" onClose={close}>
+                    <div className="account-head">
+                        <span className="avatar big" aria-hidden="true">{user.name.charAt(0).toUpperCase()}</span>
+                        <span className="account-who">
+                            <strong>{user.name}</strong>
+                            <span className="muted small">{user.email}</span>
+                        </span>
+                    </div>
+                    <div className="menu-title" id="theme-label">Theme</div>
+                    <div className="theme-seg" role="group" aria-labelledby="theme-label">
+                        {THEME_CHOICES.map((choice) => {
+                            const Icon = THEME_ICONS[choice];
+                            return (
+                                <button key={choice} type="button" aria-pressed={theme === choice} onClick={() => setTheme(choice)}>
+                                    <Icon /> {THEME_NAMES[choice]}
+                                </button>
+                            );
+                        })}
+                    </div>
+                    <div className="menu-sep" />
+                    <button type="button" role="menuitem" onClick={() => { close(); setShortcutsOpen(true); }}>
+                        <Keyboard /> Keyboard shortcuts <kbd className="kbd menu-kbd">?</kbd>
+                    </button>
+                    <button type="button" role="menuitem" onClick={() => { close(); logout().then(() => navigate('/login')); }}>
+                        <LogOut /> Log out
+                    </button>
+                </Popover>
+            )}
         </>
     );
 }

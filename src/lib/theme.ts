@@ -5,6 +5,8 @@ export type ThemeChoice = 'system' | 'light' | 'dark';
 
 const KEY = 'noteit.theme';
 const ORDER: ThemeChoice[] = ['system', 'light', 'dark'];
+export const THEME_CHOICES = ORDER;
+
 export const THEME_LABELS: Record<ThemeChoice, string> = {
     system: 'Theme: system',
     light: 'Theme: light',
@@ -31,7 +33,11 @@ function apply(): void {
 }
 
 export function cycleTheme(): void {
-    choice = ORDER[(ORDER.indexOf(choice) + 1) % ORDER.length];
+    setTheme(ORDER[(ORDER.indexOf(choice) + 1) % ORDER.length]);
+}
+
+export function setTheme(next: ThemeChoice): void {
+    choice = next;
     try {
         localStorage.setItem(KEY, choice);
     } catch {

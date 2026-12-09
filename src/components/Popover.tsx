@@ -4,13 +4,15 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 interface PopoverProps {
     anchor: HTMLElement;
     align?: 'left' | 'right';
+    /** Open above the anchor (for buttons at the bottom of the screen). */
+    above?: boolean;
     className?: string;
     role?: string;
     onClose: () => void;
     children: ReactNode;
 }
 
-export function Popover({ anchor, align = 'left', className = '', role, onClose, children }: PopoverProps) {
+export function Popover({ anchor, align = 'left', above = false, className = '', role, onClose, children }: PopoverProps) {
     const ref = useRef<HTMLDivElement>(null);
     const onCloseRef = useRef(onClose);
     useEffect(() => {
@@ -22,10 +24,11 @@ export function Popover({ anchor, align = 'left', className = '', role, onClose,
         const menu = ref.current;
         if (!menu) return;
         const rect = anchor.getBoundingClientRect();
-        menu.style.top = Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - menu.offsetHeight - 8)) + 'px';
+        const top = above ? rect.top - menu.offsetHeight - 6 : rect.bottom + 6;
+        menu.style.top = Math.max(8, Math.min(top, window.innerHeight - menu.offsetHeight - 8)) + 'px';
         const left = align === 'right' ? rect.right - menu.offsetWidth : rect.left;
         menu.style.left = Math.max(8, Math.min(left, window.innerWidth - menu.offsetWidth - 8)) + 'px';
-    }, [anchor, align]);
+    }, [anchor, align, above]);
 
     useEffect(() => {
         const onMouseDown = (event: MouseEvent) => {
