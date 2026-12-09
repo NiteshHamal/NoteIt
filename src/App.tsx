@@ -1,4 +1,4 @@
-/** Routes. Signed-in pages share the sidebar layout; /login and /register share the guest card. */
+/** Routes. Signed-in pages share the sidebar layout; /login and /register share the guest layout. */
 import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation } from 'react-router';
 import { AppLayout } from './components/AppLayout';
 import { GuestLayout } from './components/GuestLayout';
@@ -14,8 +14,8 @@ import { Todos } from './pages/Todos';
 function Splash() {
     const { error, retry } = useAuth();
     return (
-        <main className="auth-card" aria-busy={!error}>
-            <img className="auth-logo" src="/favicon.svg" alt="" width="56" height="56" />
+        <main className="splash" aria-busy={!error}>
+            <img className="splash-logo" src="/favicon.svg" alt="" width="48" height="48" />
             {error ? (
                 <>
                     <p className="error" role="alert">{error}</p>
