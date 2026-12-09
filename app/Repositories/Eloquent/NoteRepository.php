@@ -7,6 +7,7 @@ use App\Models\Note;
 use App\Models\Tag;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Collection;
 
 /**
  * @extends BaseRepository<Note>
@@ -29,6 +30,14 @@ class NoteRepository extends BaseRepository implements NoteRepositoryInterface
             ->orderByDesc('is_pinned')
             ->orderByDesc('updated_at')
             ->paginate($perPage);
+    }
+
+    public function searchForUser(User $user, string $term, int $limit): Collection
+    {
+        return $this->titleMatchesFirst($user->notes()->search($term), $term)
+            ->orderByDesc('updated_at')
+            ->limit($limit)
+            ->get();
     }
 
     public function findForUser(User $user, int $id): Note

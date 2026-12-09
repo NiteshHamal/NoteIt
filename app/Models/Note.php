@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\SearchesText;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -12,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Note extends Model
 {
     use HasFactory;
+    use SearchesText;
 
     protected $guarded = ['id'];
 
@@ -49,20 +51,10 @@ class Note extends Model
         return $this->belongsToMany(Tag::class);
     }
 
-    /**
-     * Free-text search over title and body.
-     */
-    public function scopeSearch(Builder $query, ?string $term): Builder
+    /** Free-text search (scopeSearch) looks at the title and the Markdown body. */
+    protected function searchColumns(): array
     {
-        if ($term === null || trim($term) === '') {
-            return $query;
-        }
-
-        $like = '%'.addcslashes(trim($term), '%_\\').'%';
-
-        return $query->where(function (Builder $q) use ($like) {
-            $q->where('title', 'like', $like)->orWhere('body', 'like', $like);
-        });
+        return ['title', 'body'];
     }
 
     public function scopeWithTag(Builder $query, ?string $tag): Builder

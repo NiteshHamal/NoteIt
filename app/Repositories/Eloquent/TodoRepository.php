@@ -38,6 +38,15 @@ class TodoRepository extends BaseRepository implements TodoRepositoryInterface
             ->paginate($perPage);
     }
 
+    public function searchForUser(User $user, string $term, int $limit): Collection
+    {
+        return $this->titleMatchesFirst($user->todos()->search($term)->orderBy('is_done'), $term)
+            ->orderByRaw('due_at is null')
+            ->orderBy('due_at')
+            ->limit($limit)
+            ->get();
+    }
+
     public function findForUser(User $user, int $id): Todo
     {
         return $user->todos()->findOrFail($id);

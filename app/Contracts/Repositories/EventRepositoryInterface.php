@@ -16,6 +16,13 @@ interface EventRepositoryInterface extends RepositoryInterface
     /** @return LengthAwarePaginator<int, Event> */
     public function paginateForUser(User $user, int $perPage): LengthAwarePaginator;
 
+    /**
+     * Best matches for a quick search: title matches first, then the latest start.
+     *
+     * @return Collection<int, Event>
+     */
+    public function searchForUser(User $user, string $term, int $limit): Collection;
+
     public function findForUser(User $user, int $id): Event;
 
     /**

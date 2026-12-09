@@ -594,6 +594,13 @@
             toast(error.message);
         }
 
+        // /notes?new=1 (quick search "New page") starts a new top-level page
+        if (new URLSearchParams(location.search).has('new')) {
+            history.replaceState(null, '', location.pathname);
+            createPage(null);
+            return;
+        }
+
         const fromHash = Number(location.hash.slice(1));
         if (fromHash && pages.has(fromHash)) {
             openPage(fromHash);

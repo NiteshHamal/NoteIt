@@ -3,6 +3,8 @@
 namespace App\Repositories\Eloquent;
 
 use App\Contracts\Repositories\RepositoryInterface;
+use App\Models\Concerns\SearchesText;
+use Illuminate\Contracts\Database\Eloquent\Builder as BuilderContract;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
@@ -49,6 +51,12 @@ abstract class BaseRepository implements RepositoryInterface
     public function delete(Model $model): void
     {
         $model->delete();
+    }
+
+    /** Order a search so rows whose title contains the term come first. */
+    protected function titleMatchesFirst(BuilderContract $query, string $term): BuilderContract
+    {
+        return $query->orderByRaw("case when title like ? escape '!' then 0 else 1 end", [SearchesText::likePattern($term)]);
     }
 
     public function count(): int

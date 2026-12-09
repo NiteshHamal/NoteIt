@@ -414,11 +414,18 @@
     // start
     // ---------------------------------------------------------------------------------------------
 
+    // links from quick search: /todos?new=1 focuses the add box, /todos?open=<id> opens that to-do
+    const params = new URLSearchParams(location.search);
+    if (params.has('new') || params.has('open')) history.replaceState(null, '', location.pathname + location.hash);
+
     api.get('/todos' + qs({ status: 'all', per_page: 500 }))
         .then((response) => {
             todos = response.data;
             sortTodos();
             render();
+            if (params.has('new')) $('todo-new').click();
+            const openId = Number(params.get('open'));
+            if (openId && find(openId)) openPeek(openId);
         })
         .catch((error) => showError(error.message));
 })();

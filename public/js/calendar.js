@@ -526,4 +526,10 @@
     window.addEventListener('hashchange', () => { fromHash(); load(); });
     fromHash();
     load();
+
+    // links from quick search: /calendar?new=1 opens a new event, /calendar?event=<id>#<date> opens that event
+    const params = new URLSearchParams(location.search);
+    if (params.has('new') || params.has('event')) history.replaceState(null, '', location.pathname + location.hash);
+    if (params.has('new')) $('cal-new').click();
+    else if (Number(params.get('event'))) editEvent(Number(params.get('event')));
 })();

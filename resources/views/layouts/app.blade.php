@@ -17,6 +17,7 @@
         </div>
 
         <nav class="sb-nav">
+            <button type="button" id="palette-open" class="sb-search-btn"><span class="ico">🔍</span> Search <kbd class="kbd" data-mod-key>⌘K</kbd></button>
             <a href="{{ route('dashboard') }}" class="{{ request()->routeIs('dashboard') ? 'active' : '' }}"><span class="ico">🏠</span> Dashboard</a>
             <a href="{{ route('notes') }}" class="{{ request()->routeIs('notes') ? 'active' : '' }}"><span class="ico">📝</span> Notes</a>
             <a href="{{ route('todos') }}" class="{{ request()->routeIs('todos') ? 'active' : '' }}"><span class="ico">☑️</span> To-dos</a>
@@ -48,7 +49,20 @@
 
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
+    {{-- Quick search / command palette (⌘K or Ctrl+K) --}}
+    <dialog id="palette" class="palette" aria-label="Search">
+        <div class="palette-input">
+            <span aria-hidden="true">🔍</span>
+            <input id="palette-q" type="text" placeholder="Search pages, to-dos and events…" autocomplete="off" spellcheck="false"
+                   role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list">
+            <kbd class="kbd">Esc</kbd>
+        </div>
+        <ul id="palette-list" class="palette-list" role="listbox" aria-label="Results"></ul>
+        <div class="palette-foot muted small"><span><kbd class="kbd">↑</kbd><kbd class="kbd">↓</kbd> move</span><span><kbd class="kbd">↵</kbd> open</span></div>
+    </dialog>
+
     <script src="{{ asset('js/noteit.js') }}"></script>
+    <script src="{{ asset('js/palette.js') }}"></script>
     @stack('scripts')
 </body>
 </html>

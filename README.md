@@ -133,6 +133,7 @@ tests/Feature                API + page tests
 | GET/POST | `/events` | stored events / create (supports `recurrence`, `recurrence_interval`, `recurrence_until`) |
 | GET/PATCH/DELETE | `/events/{id}` | read / update series / delete |
 | GET | `/calendar?from=&to=` | occurrences + due to-dos + clashes for a window (max 366 days) |
+| GET | `/search?q=&limit=` | quick search (⌘K): best-matching pages, to-dos and events, `limit` (1–20, default 5) per kind |
 | GET | `/notifications?limit=` | the user's reminder feed from the notifier service (empty when it isn't configured) |
 
 Internal (`/api/internal/v1`, service token, not for browsers):

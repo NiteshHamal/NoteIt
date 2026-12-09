@@ -626,7 +626,8 @@
                 if (key === 'b' || key === 'i') { event.preventDefault(); format(key === 'b' ? 'bold' : 'italic'); return; }
                 if (key === 'u') { event.preventDefault(); return; } // no underline in Markdown
                 if (key === 'e') { event.preventDefault(); format('code'); return; }
-                if (key === 'k') { event.preventDefault(); format('link'); return; }
+                // ⌘K makes a link from selected text; with nothing selected it falls through to quick search
+                if (key === 'k' && !window.getSelection().isCollapsed) { event.preventDefault(); format('link'); return; }
                 if (key === 's' && event.shiftKey) { event.preventDefault(); format('strikeThrough'); return; }
             }
 

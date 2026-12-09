@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\SearchesText;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -10,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class Todo extends Model
 {
     use HasFactory;
+    use SearchesText;
 
     public const PRIORITIES = ['low', 'medium', 'high'];
 
@@ -22,6 +24,12 @@ class Todo extends Model
             'completed_at' => 'datetime',
             'is_done' => 'boolean',
         ];
+    }
+
+    /** Free-text search (scopeSearch) looks at the title and the description. */
+    protected function searchColumns(): array
+    {
+        return ['title', 'description'];
     }
 
     public function user(): BelongsTo

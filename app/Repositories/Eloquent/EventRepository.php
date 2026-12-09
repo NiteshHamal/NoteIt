@@ -25,6 +25,14 @@ class EventRepository extends BaseRepository implements EventRepositoryInterface
         return $user->events()->orderBy('starts_at')->paginate($perPage);
     }
 
+    public function searchForUser(User $user, string $term, int $limit): Collection
+    {
+        return $this->titleMatchesFirst($user->events()->search($term), $term)
+            ->orderByDesc('starts_at')
+            ->limit($limit)
+            ->get();
+    }
+
     public function findForUser(User $user, int $id): Event
     {
         return $user->events()->findOrFail($id);

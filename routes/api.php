@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\EventController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\NoteController;
 use App\Http\Controllers\Api\V1\NotificationController;
+use App\Http\Controllers\Api\V1\SearchController;
 use App\Http\Controllers\Api\V1\TodoController;
 use App\Http\Controllers\Internal\V1\ReminderController;
 use App\Http\Middleware\AuthenticateInternalService;
@@ -44,6 +45,9 @@ Route::prefix('v1')->group(function () {
 
         // Expanded calendar view: recurring events -> occurrences, plus due to-dos and clashes
         Route::get('calendar', CalendarController::class);
+
+        // Quick search over pages, to-dos and events (the ⌘K box)
+        Route::get('search', SearchController::class);
 
         // Reminder feed from the notifications microservice (empty when it is not configured)
         Route::get('notifications', NotificationController::class.'@index');
