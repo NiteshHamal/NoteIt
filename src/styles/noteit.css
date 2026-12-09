@@ -721,11 +721,32 @@ textarea { resize: vertical; }
 .db-new .cell-input::placeholder { color: var(--faint); }
 .db-empty { padding: 1.5rem .8rem; color: var(--muted); text-align: center; border-bottom: 1px solid var(--soft); }
 
+/* Phones: view switch and search on one line, filter chips in one row that scrolls sideways,
+   and the due date under the title instead of in its own column. */
 @media (max-width: 760px) {
-    .db-row { grid-template-columns: 34px minmax(0, 1fr) 92px 40px; }
-    .db-row .c-due { display: none; }
-    .db-head .db-cell.c-due { display: none; }
-    .db-search { width: 100% !important; order: 5; }
+    .db-bar { gap: .5rem; }
+    .db-search { order: 2; flex: 1; width: auto !important; min-width: 0; }
+    .db-filters { order: 3; flex: 0 0 100%; flex-wrap: nowrap; overflow-x: auto; gap: .35rem; scrollbar-width: none; margin: 0 -1.1rem; padding: 0 1.1rem; }
+    .db-filters::-webkit-scrollbar { display: none; }
+    .db-tab { flex: none; white-space: nowrap; border: 1px solid var(--line); border-radius: 999px; padding: .22rem .7rem; }
+    .db-tab.active { box-shadow: none; border-radius: 999px; background: var(--text); border-color: var(--text); color: var(--bg); }
+    .db-tab.active .count { color: inherit; opacity: .75; }
+
+    .db-row {
+        grid-template-columns: 34px minmax(0, 1fr) auto auto;
+        grid-template-areas: "check name pri act" "check due pri act";
+        padding: .15rem 0;
+    }
+    .db-row > .c-check { grid-area: check; }
+    .db-row > .c-name { grid-area: name; }
+    .db-row > .c-due { grid-area: due; }
+    .db-row > .c-pri { grid-area: pri; }
+    .db-row > .c-act { grid-area: act; }
+    .db-row .c-due .due-btn { font-size: .78rem; padding: 0 .3rem; margin: -.1rem 0 .1rem; }
+    .db-row .c-due:has(.due-btn.empty), .db-head .db-cell.c-due, .db-new .c-due { display: none; }
+    /* touch screens have no hover: keep Open visible (Delete is inside it) */
+    .db-row:not(.db-new) .c-act { opacity: 1; padding: 0; }
+    .db-row .c-act .icon-btn[title="Delete"] { display: none; }
 }
 
 .board { display: grid; grid-template-columns: repeat(3, minmax(220px, 1fr)); gap: 1rem; padding-top: .9rem; overflow-x: auto; }
@@ -1022,6 +1043,7 @@ body.guest { display: grid; place-items: center; min-height: 100vh; background: 
 .icon-btn .lucide { width: 1.05rem; height: 1.05rem; }
 .btn .lucide, .menu button .lucide, .board-add .lucide, .tree-add .lucide, .ghost-action .lucide { margin-right: .3rem; }
 .db-head .db-cell { display: flex; align-items: center; gap: .4rem; }
+@media (max-width: 760px) { .db-head .db-cell.c-due { display: none; } }
 .prop-name { display: inline-flex; align-items: center; gap: .45rem; }
 .quick-plus { display: inline-flex; align-items: center; justify-content: center; }
 .pi-icon { display: inline-flex; justify-content: center; color: var(--muted); }
