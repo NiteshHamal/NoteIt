@@ -956,6 +956,10 @@ body.cal-dragging, body.cal-dragging * { cursor: grabbing !important; user-selec
 .week-ev span { opacity: .8; white-space: nowrap; }
 .week-ev.short { flex-direction: row; align-items: center; gap: .3rem; padding-top: 0; padding-bottom: 0; }
 .week-ev.short span { font-size: .7rem; }
+/* overlapping events: a thin page-coloured edge keeps them apart; hover brings one to the front at a readable width */
+.week-ev.stacked { background: linear-gradient(var(--c-bg), var(--c-bg)) var(--bg); box-shadow: inset 3px 0 0 var(--c-solid), 0 0 0 1px var(--bg); }
+.week-ev.stacked.clash { box-shadow: inset 3px 0 0 var(--danger), 0 0 0 1px var(--bg); }
+.week-ev.stacked:hover, .week-ev.stacked:focus-visible { z-index: 6 !important; min-width: min(190px, 100%); box-shadow: inset 3px 0 0 var(--c-solid), var(--shadow); }
 .now-line { position: absolute; left: 0; right: 0; height: 2px; background: var(--danger); z-index: 3; pointer-events: none; }
 .now-line::before { content: ""; position: absolute; left: -5px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--danger); }
 

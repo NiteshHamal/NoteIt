@@ -103,6 +103,18 @@ function layoutDay(items: Omit<Placed, 'col' | 'cols'>[]): Placed[] {
     return placed;
 }
 
+/**
+ * Horizontal place of an event among `cols` overlapping ones: they fan out and overlap (each later one on top),
+ * so every title stays readable where it starts instead of being squeezed into a thin column.
+ */
+function cascade(col: number, cols: number): CSSProperties {
+    if (cols === 1) return { left: 2, width: 'calc(100% - 4px)' };
+    const step = 100 / (cols + 1);
+    const left = col * step;
+    const width = col === cols - 1 ? 100 - left : step * 2.2;
+    return { left: `calc(${left}% + 2px)`, width: `calc(${width}% - 4px)`, zIndex: 1 + col };
+}
+
 // ---- drag state ------------------------------------------------------------------------------
 
 interface DragStart {
@@ -470,12 +482,12 @@ export function Calendar() {
     };
 
     /** One event block in the week grid; `interactive` is false for the copy that follows the pointer. */
-    const weekEvent = ({ o, key, clash, dragging, style, label, interactive }: {
-        o: Occurrence; key: string; clash: boolean; dragging: boolean; style: CSSProperties; label: string; interactive: boolean;
+    const weekEvent = ({ o, key, clash, dragging, style, label, interactive, stacked = false }: {
+        o: Occurrence; key: string; clash: boolean; dragging: boolean; style: CSSProperties; label: string; interactive: boolean; stacked?: boolean;
     }) => {
         const short = (Number(style.height) || 0) < 38;
         return (
-            <button key={key} type="button" className={`week-ev c-${colorFor(o.event_id)}${clash ? ' clash' : ''}${short ? ' short' : ''}${dragging ? ' dragging' : ''}`}
+            <button key={key} type="button" className={`week-ev c-${colorFor(o.event_id)}${clash ? ' clash' : ''}${short ? ' short' : ''}${stacked ? ' stacked' : ''}${dragging ? ' dragging' : ''}`}
                 style={style} title={chipTitle(o)}
                 onPointerDown={interactive ? (e) => startDrag(e, o) : undefined}
                 onClick={interactive ? (e) => openOccurrence(e, o) : undefined}>
@@ -593,7 +605,8 @@ export function Calendar() {
                                         return (
                                             weekEvent({
                                                 o, key: occKey(o), clash: clashKeys.has(occKey(o)), dragging: drag?.key === occKey(o),
-                                                style: { top, height: shownHeight - 2, left: `calc(${(100 / cols) * col}% + 2px)`, width: `calc(${100 / cols}% - 4px)` },
+                                                style: { top, height: shownHeight - 2, ...cascade(col, cols) },
+                                                stacked: cols > 1,
                                                 label: fmtTime(o.start) + (shownHeight < 40 ? '' : ' – ' + (resizing ? clock(drag!.endMin!) : fmtTime(o.end))),
                                                 interactive: true,
                                             })
