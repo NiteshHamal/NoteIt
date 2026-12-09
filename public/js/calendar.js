@@ -1,12 +1,12 @@
 /**
- * Calendar: month and week views over the /calendar API (recurring events already expanded on the server).
+ * Calendar: month, week and list (agenda) views over the /calendar API (recurring events already expanded on the server).
  * Clashes (from ConflictService) are flagged on the events and listed in a banner.
  * Events are created and edited in a dialog. A URL hash like #2026-12-04 opens that date.
  */
 (function () {
     'use strict';
 
-    const { api, qs, esc, dayKey, toLocalInput, fromLocalInput, fmtTime, fmtDay, colorFor, toast } = NoteIt;
+    const { api, qs, esc, dayKey, dayLabel, toLocalInput, fromLocalInput, fmtTime, fmtDay, colorFor, toast } = NoteIt;
     const $ = (id) => document.getElementById(id);
 
     const MAX_PER_DAY = 3;
@@ -14,7 +14,11 @@
     const VIEW_KEY = 'noteit.calView';
     const UNITS = { daily: 'day(s)', weekly: 'week(s)', monthly: 'month(s)' };
 
-    let view = localStorage.getItem(VIEW_KEY) === 'week' ? 'week' : 'month';
+    const VIEWS = ['month', 'week', 'agenda'];
+    // Phones get the list by default: a 7-column grid has no room for event names.
+    const narrow = window.matchMedia('(max-width: 700px)');
+    const saved = localStorage.getItem(VIEW_KEY);
+    let view = VIEWS.includes(saved) ? saved : (narrow.matches ? 'agenda' : 'month');
     let focus = startOfDay(new Date());     // the date the view is built around
     let highlight = null;                   // a day key to highlight (from the URL hash)
     let data = { events: [], todos: [], conflicts: [] };
@@ -42,6 +46,9 @@
         if (view === 'week') {
             const from = weekStart(focus);
             return { from, to: addDays(from, 7) };
+        }
+        if (view === 'agenda') {
+            return { from: new Date(focus.getFullYear(), focus.getMonth(), 1), to: new Date(focus.getFullYear(), focus.getMonth() + 1, 1) };
         }
         const from = weekStart(new Date(focus.getFullYear(), focus.getMonth(), 1));
         return { from, to: addDays(from, 42) };
@@ -82,7 +89,7 @@
     // ---------------------------------------------------------------------------------------------
 
     function renderTitle() {
-        if (view === 'month') {
+        if (view !== 'week') {
             $('cal-title').innerHTML = `<strong>${esc(focus.toLocaleDateString([], { month: 'long' }))}</strong> ${focus.getFullYear()}`;
         } else {
             const from = weekStart(focus);
@@ -220,6 +227,46 @@
         $('week-body').innerHTML = html;
     }
 
+    /** List view: one section per day that has something on it, for the focused month. */
+    function renderAgenda() {
+        const days = groupByDay();
+        const todayKey = dayKey(new Date());
+        const keys = Object.keys(days).sort();
+        if (!keys.length) {
+            $('cal-agenda').innerHTML = `<div class="empty-note">🌤️ Nothing scheduled in ${esc(focus.toLocaleDateString([], { month: 'long' }))}.
+                <button type="button" class="link-btn" data-add="${dayKey(focus)}">Add an event</button></div>`;
+            return;
+        }
+        $('cal-agenda').innerHTML = keys.map((key) => {
+            const date = parseKey(key);
+            const { events, todos } = days[key];
+            const rows = [
+                ...events.map((o) => {
+                    const clash = clashKeys.has(occKey(o));
+                    return `<li><button type="button" class="agenda-row c-${colorFor(o.event_id)} ${clash ? 'clash' : ''}" data-event-id="${o.event_id}">
+                        <span class="agenda-time">${esc(fmtTime(o.start))}<small>${esc(fmtTime(o.end))}</small></span>
+                        <span class="dot"></span>
+                        <span class="agenda-title">${esc(o.title)}${o.is_recurring ? ' <span class="muted">↻</span>' : ''}</span>
+                        ${clash ? '<span class="ev-warn" title="Overlaps another event">⚠</span>' : ''}
+                    </button></li>`;
+                }),
+                ...todos.map((t) => `<li><a href="/todos" class="agenda-row ${t.is_done ? 'done' : ''}">
+                        <span class="agenda-time">${esc(fmtTime(t.due_at))}</span>
+                        <span class="dot todo"></span>
+                        <span class="agenda-title">${t.is_done ? '☑' : '☐'} ${esc(t.title)}</span>
+                    </a></li>`),
+            ].join('');
+            const full = date.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
+            const relative = dayLabel(date);
+            const label = /\d/.test(relative) ? full : relative;
+            return `<section class="agenda-group ${key === todayKey ? 'today' : ''} ${key === highlight ? 'focus' : ''}" id="day-${key}">
+                <header class="agenda-head"><span>${esc(label)}${label === full ? '' : ` <span class="muted">· ${esc(full)}</span>`}</span>
+                    <button type="button" class="day-add" data-add="${key}" aria-label="Add event on ${esc(full)}">＋</button></header>
+                <ul>${rows}</ul>
+            </section>`;
+        }).join('');
+    }
+
     function renderClashes() {
         const banner = $('clash-banner');
         const list = data.conflicts;
@@ -231,7 +278,7 @@
             overlaps <button type="button" class="link-btn" data-event-id="${c.second.event_id}">${esc(c.second.title)}</button>
             <span class="muted">· ${esc(fmtDay(c.first.start))}, ${esc(fmtTime(c.first.start))}–${esc(fmtTime(c.first.end))} / ${esc(fmtTime(c.second.start))}–${esc(fmtTime(c.second.end))}</span></li>`).join('');
 
-        banner.innerHTML = `<span class="callout-icon">⚠️</span><div><strong>${list.length} clash${list.length === 1 ? '' : 'es'} in this ${view}</strong>
+        banner.innerHTML = `<span class="callout-icon">⚠️</span><div><strong>${list.length} clash${list.length === 1 ? '' : 'es'} in this ${view === 'week' ? 'week' : 'month'}</strong>
             <ul class="clash-list">${shown}</ul>${list.length > 3 ? `<span class="muted small">and ${list.length - 3} more</span>` : ''}</div>`;
     }
 
@@ -240,8 +287,17 @@
         renderTitle();
         $('cal-month').hidden = view !== 'month';
         $('cal-week').hidden = view !== 'week';
+        $('cal-agenda').hidden = view !== 'agenda';
         if (view === 'month') renderMonth();
-        else {
+        else if (view === 'agenda') {
+            renderAgenda();
+            // jump to the chosen day, or in the current month to today / the next day with something on
+            const todayKey = dayKey(new Date());
+            const groups = [...document.querySelectorAll('.agenda-group')];
+            const target = (highlight && document.getElementById('day-' + highlight))
+                || groups.find((g) => g.id.slice(4) >= todayKey && dayKey(focus).slice(0, 7) === todayKey.slice(0, 7));
+            if (target && target !== groups[0]) target.scrollIntoView({ block: 'start' });
+        } else {
             renderWeek();
             if (!scrolledWeek) {
                 $('week-scroll').scrollTop = 7.5 * HOUR_PX; // start the day at 07:30
@@ -403,12 +459,18 @@
         if (event.key.toLowerCase() === 't') $('cal-today').click();
         if (event.key.toLowerCase() === 'm') setView('month');
         if (event.key.toLowerCase() === 'w') setView('week');
+        if (event.key.toLowerCase() === 'l') setView('agenda');
         if (event.key.toLowerCase() === 'n') { event.preventDefault(); $('cal-new').click(); }
     });
 
     // clicks anywhere on the calendar: an event, "more", the + on a day, or empty space
     document.querySelector('.cal-page').addEventListener('click', (event) => {
         if (event.target.closest('dialog')) return;
+
+        // Phone month grid: the bars are too small to aim at, so any tap opens that day in the list.
+        const phoneDay = narrow.matches && view === 'month' && event.target.closest('[data-day]');
+        if (phoneDay) { highlight = phoneDay.dataset.day; setView('agenda', parseKey(phoneDay.dataset.day)); return; }
+
         const ev = event.target.closest('[data-event-id]');
         if (ev) { editEvent(ev.dataset.eventId); return; }
 

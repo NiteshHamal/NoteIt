@@ -13,6 +13,7 @@
             <div class="seg" id="cal-view" role="tablist" aria-label="View">
                 <button type="button" class="seg-btn" data-view="month" role="tab">Month</button>
                 <button type="button" class="seg-btn" data-view="week" role="tab">Week</button>
+                <button type="button" class="seg-btn" data-view="agenda" role="tab">List</button>
             </div>
             <button id="cal-new" type="button" class="btn primary small">＋ New event</button>
         </div>
@@ -35,6 +36,8 @@
             <div id="week-body" class="week-body"></div>
         </div>
     </div>
+
+    <div id="cal-agenda" class="cal-agenda" hidden></div>
 
     <p class="cal-hint muted small">Click a day or a time slot to add an event · click an event to edit it · ☐ is a to-do due that day</p>
 
