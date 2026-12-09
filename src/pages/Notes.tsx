@@ -509,7 +509,7 @@ export function Notes() {
 
             {/* Always in the DOM: the editor instance lives as long as this page. */}
             <article className="page" hidden={!current}>
-                <div className="page-head">
+                <div className="note-head">
                     {current?.icon ? (
                         <button type="button" className="page-icon" title="Change icon" aria-label="Change icon"
                             onClick={(e) => setMenu(menu?.kind === 'emoji' ? null : { kind: 'emoji', anchor: e.currentTarget })}>{current.icon}</button>
