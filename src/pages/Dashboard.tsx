@@ -148,7 +148,7 @@ export function Dashboard() {
             <section className="dash-section">
                 <h2 className="section-h"><span><History /> Jump back in</span><Link to="/notes">All pages</Link></h2>
                 <div className="card-row">
-                    {!data && !error && [0, 1, 2].map((i) => <div key={i} className="skeleton-card" />)}
+                    {!data && !error && [0, 1, 2, 3, 4].map((i) => <div key={i} className="skeleton-card" />)}
                     {data && <RecentPages notes={data.notes} />}
                 </div>
             </section>
@@ -224,7 +224,7 @@ function Today({ now, events, todos, completing, onComplete }: TodayProps) {
 }
 
 function RecentPages({ notes }: { notes: Note[] }) {
-    const recent = [...notes].sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || '')).slice(0, 6);
+    const recent = [...notes].sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || '')).slice(0, 5);
     if (!recent.length) {
         return (
             <Link className="page-card empty" to="/notes?new=1">

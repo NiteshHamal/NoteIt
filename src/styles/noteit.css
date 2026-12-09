@@ -597,7 +597,12 @@ textarea { resize: vertical; }
 .dash-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5rem; }
 @media (max-width: 900px) { .dash-cols { grid-template-columns: 1fr; gap: 0; } }
 
-.card-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .75rem; }
+.card-row {
+    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(150px, 1fr); gap: .75rem;
+    overflow-x: auto; scroll-snap-type: x proximity; padding: 2px 2px 6px; margin: -2px -2px 0; scrollbar-width: thin;
+}
+.card-row > * { scroll-snap-align: start; }
+@media (max-width: 700px) { .card-row { grid-auto-columns: 42%; } }
 .page-card {
     position: relative; display: flex; flex-direction: column; height: 132px; border-radius: 10px; overflow: hidden;
     background: var(--panel); border: 1px solid var(--line); text-decoration: none; color: var(--text);
