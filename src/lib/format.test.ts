@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { colorFor, dayKey, dayLabel, fmtRelative, fromLocalInput, parseDayKey, toLocalInput } from './format';
+import { colorFor, dayKey, dayLabel, fmtRelative, fmtShortTime, fmtTime, fromLocalInput, parseDayKey, toLocalInput } from './format';
 
 describe('day keys', () => {
     it('formats and parses local calendar days', () => {
@@ -41,5 +41,16 @@ describe('event colours', () => {
     it('gives every occurrence of a series the same colour', () => {
         expect(colorFor(3)).toBe(colorFor(3));
         expect(colorFor(1)).not.toBe(colorFor(2));
+    });
+});
+
+describe('times', () => {
+    it('drops the leading zero and shortens for tight spaces', () => {
+        const nine = new Date(2026, 11, 4, 9, 0);
+        const halfPast = new Date(2026, 11, 4, 21, 30);
+        expect(fmtTime(nine, 'en-US').replace(/\s/g, ' ')).toBe('9:00 AM');
+        expect(fmtShortTime(nine, 'en-US')).toBe('9a');
+        expect(fmtShortTime(halfPast, 'en-US')).toBe('9:30p');
+        expect(fmtShortTime(halfPast, 'en-GB')).toBe('21:30');
     });
 });

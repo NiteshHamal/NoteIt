@@ -9,7 +9,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Link, useSearchParams } from 'react-router';
 import { useUi } from '../context/UiContext';
 import { api, qs } from '../lib/api';
-import { colorFor, dayKey, dayLabel, fmtDay, fmtTime, parseDayKey } from '../lib/format';
+import { colorFor, dayKey, dayLabel, fmtDay, fmtShortTime, fmtTime, parseDayKey } from '../lib/format';
 import { useShortcuts } from '../lib/shortcuts';
 import type { CalendarEvent, CalendarWindow, Item, Occurrence, Todo } from '../lib/types';
 import { EventDialog, type EventDraft } from './EventDialog';
@@ -64,7 +64,7 @@ function swallowNextClick(): void {
 }
 
 const shiftMs = (iso: string, by: number) => new Date(ms(iso) + by).toISOString();
-const clock = (minutes: number) => new Date(2000, 0, 1, 0, minutes).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const clock = (minutes: number) => fmtTime(new Date(2000, 0, 1, 0, minutes));
 
 function useMediaQuery(query: string): boolean {
     const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
@@ -458,7 +458,7 @@ export function Calendar() {
         return (
             <button key={occKey(o)} type="button" className={`ev c-${colorFor(o.event_id)}${clash ? ' clash' : ''}${drag?.key === occKey(o) ? ' dragging' : ''}`}
                 title={chipTitle(o)} onPointerDown={(e) => startDrag(e, o)} onClick={(e) => openOccurrence(e, o)}>
-                <span className="ev-time">{fmtTime(o.start)}</span> <span className="ev-name">{o.title}</span>
+                <span className="ev-time">{fmtShortTime(o.start)}</span> <span className="ev-name">{o.title}</span>
                 {o.is_recurring && <span className="ev-rec">↻</span>}{clash && <span className="ev-warn">⚠</span>}
             </button>
         );
@@ -734,7 +734,7 @@ export function Calendar() {
 
             {ghost && drag && (
                 <span className={`ev c-${colorFor(ghost.event_id)} drag-ghost`} style={{ left: drag.x - 12, top: drag.y - 10, width: drag.width }} aria-hidden="true">
-                    <span className="ev-time">{fmtTime(ghost.start)}</span> <span className="ev-name">{ghost.title}</span>
+                    <span className="ev-time">{fmtShortTime(ghost.start)}</span> <span className="ev-name">{ghost.title}</span>
                 </span>
             )}
 

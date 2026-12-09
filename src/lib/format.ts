@@ -24,8 +24,18 @@ export function fromLocalInput(value: string): string | null {
     return value ? new Date(value).toISOString() : null;
 }
 
-export function fmtTime(iso: string | Date): string {
-    return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+/** "9:00 AM" (or "09:00" where the 24-hour clock is used). */
+export function fmtTime(iso: string | Date, locale?: string): string {
+    return new Date(iso).toLocaleTimeString(locale ?? [], { hour: 'numeric', minute: '2-digit' });
+}
+
+/** A short time for tight spaces: "9a", "9:30p" on a 12-hour clock, "09:00" on a 24-hour one. */
+export function fmtShortTime(iso: string | Date, locale?: string): string {
+    const parts = new Intl.DateTimeFormat(locale ?? [], { hour: 'numeric', minute: '2-digit' }).formatToParts(new Date(iso));
+    const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+    const period = get('dayPeriod');
+    if (!period) return get('hour') + ':' + get('minute');
+    return get('hour') + (get('minute') === '00' ? '' : ':' + get('minute')) + period.charAt(0).toLowerCase();
 }
 
 export function fmtDay(iso: string | Date): string {
