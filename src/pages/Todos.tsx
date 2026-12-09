@@ -12,7 +12,7 @@ import { Dialog } from '../components/Dialog';
 import { PriorityPill, SkeletonRows } from '../components/Bits';
 import { useUi } from '../context/UiContext';
 import { api, qs } from '../lib/api';
-import { capitalize, fmtDateTime, fmtDue, fromLocalInput, toLocalInput } from '../lib/format';
+import { capitalize, dayKey, fmtDateTime, fmtDue, fromLocalInput, toLocalInput } from '../lib/format';
 import { useShortcuts } from '../lib/shortcuts';
 import type { Item, Page, Priority, Todo } from '../lib/types';
 import { useDocumentTitle } from '../lib/useDocumentTitle';
@@ -31,6 +31,17 @@ function sorted(list: Todo[]): Todo[] {
         || (Number(a.due_at === null) - Number(b.due_at === null))
         || (a.due_at && b.due_at ? new Date(a.due_at).getTime() - new Date(b.due_at).getTime() : 0)
         || (b.id - a.id));
+}
+
+type Group = 'Overdue' | 'Today' | 'Upcoming' | 'No date' | 'Done';
+const GROUPS: Group[] = ['Overdue', 'Today', 'Upcoming', 'No date', 'Done'];
+
+/** Which heading a to-do sits under in the list view. */
+function groupOf(t: Todo, todayKey: string): Group {
+    if (t.is_done) return 'Done';
+    if (t.is_overdue) return 'Overdue';
+    if (!t.due_at) return 'No date';
+    return dayKey(new Date(t.due_at)) === todayKey ? 'Today' : 'Upcoming';
 }
 
 const matchesStatus = (t: Todo, s: Status) =>
@@ -143,6 +154,7 @@ export function Todos() {
 
     const all = todos ?? [];
     const q = search.trim().toLowerCase();
+    const todayKey = dayKey(new Date());
     const visible = all.filter((t) => matchesStatus(t, status)
         && (!q || t.title.toLowerCase().includes(q) || (t.description || '').toLowerCase().includes(q)));
     const counts: Record<Status, number> = {
@@ -196,12 +208,24 @@ export function Todos() {
                         <span className="db-cell c-pri"><Flag /> Priority</span>
                         <span className="db-cell c-act" />
                     </div>
-                    <div role="list" aria-busy={todos === null}>
+                    <div aria-busy={todos === null}>
                         {todos === null ? <SkeletonRows widths={['45%', '60%', '35%', '50%']} />
-                            : visible.length ? visible.map((t) => (
-                                <TodoRow key={t.id + ':' + t.updated_at} todo={t} onUpdate={update} onOpen={() => setPeekId(t.id)} onDelete={() => remove(t.id)} />
-                            )) : (
-                                <div className="db-empty" role="listitem">
+                            : visible.length ? GROUPS.map((group) => {
+                                const rows = visible.filter((t) => groupOf(t, todayKey) === group);
+                                if (!rows.length) return null;
+                                const id = 'todo-group-' + group.replace(' ', '-').toLowerCase();
+                                return (
+                                    <div key={group} className={'db-group g-' + id.slice(11)}>
+                                        <h2 className="db-group-h" id={id}>{group} <span className="count">{rows.length}</span></h2>
+                                        <div role="list" aria-labelledby={id}>
+                                            {rows.map((t) => (
+                                                <TodoRow key={t.id + ':' + t.updated_at} todo={t} onUpdate={update} onOpen={() => setPeekId(t.id)} onDelete={() => remove(t.id)} />
+                                            ))}
+                                        </div>
+                                    </div>
+                                );
+                            }) : (
+                                <div className="db-empty">
                                     {q ? 'No to-dos match your search.' : status === 'done' ? 'Nothing finished yet.' : status === 'overdue' ? 'Nothing overdue 🎉' : 'No to-dos. Add one below.'}
                                 </div>
                             )}

@@ -1070,3 +1070,12 @@ a.check-item.today-event { color: var(--text); text-decoration: none; }
 .agenda-item .todo-mark, .agenda-row .todo-mark { width: 12px; height: 12px; margin: 0 -2px; }
 .ev-todo .todo-mark { width: .85em; height: .85em; vertical-align: -.1em; }
 .cal-hint .todo-mark { vertical-align: -.12em; }
+
+/* To-do list groups: Overdue / Today / Upcoming / No date / Done */
+.db-group-h {
+    display: flex; align-items: center; gap: .4rem; margin: 0; padding: .9rem .5rem .3rem;
+    font-size: .78rem; font-weight: 600; color: var(--faint); border-bottom: 1px solid var(--soft);
+}
+.db-group-h .count { font-weight: 500; }
+.g-overdue .db-group-h { color: var(--danger); }
+.g-today .db-group-h { color: var(--text); }
