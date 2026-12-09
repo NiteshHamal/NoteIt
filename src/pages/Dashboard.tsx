@@ -1,0 +1,237 @@
+/**
+ * Dashboard: greeting, summary tiles, recently edited pages, the next 7 days and open to-dos.
+ * To-dos can be ticked off or added right here.
+ */
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
+import { PriorityPill, SkeletonRows } from '../components/Bits';
+import { useUser } from '../context/AuthContext';
+import { useUi } from '../context/UiContext';
+import { api, qs } from '../lib/api';
+import { colorFor, dayKey, dayLabel, fmtDay, fmtRelative, fmtTime } from '../lib/format';
+import { useShortcuts } from '../lib/shortcuts';
+import type { CalendarWindow, Item, Note, Occurrence, Page, Todo } from '../lib/types';
+import { useDocumentTitle } from '../lib/useDocumentTitle';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+interface DashboardData {
+    calendar: CalendarWindow;
+    notes: Note[];
+    noteCount: number;
+}
+
+function greeting(name: string): string {
+    const hour = new Date().getHours();
+    const part = hour < 5 ? 'Good night' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+    return part + ', ' + name;
+}
+
+export function Dashboard() {
+    useDocumentTitle('Dashboard');
+    const user = useUser();
+    const { toast } = useUi();
+    const [data, setData] = useState<DashboardData | null>(null);
+    const [todos, setTodos] = useState<Todo[] | null>(null);
+    const [error, setError] = useState('');
+    const [completing, setCompleting] = useState<Set<number>>(new Set());
+    const [newTitle, setNewTitle] = useState('');
+    const quickInput = useRef<HTMLInputElement>(null);
+    const firstName = user.name.split(' ')[0];
+
+    useShortcuts([{ keys: 'n', label: 'New to-do', run: () => quickInput.current?.focus(), group: 'Dashboard' }]);
+
+    useEffect(() => {
+        // from the start of this hour, so the request (and its offline copy) stays the same for a while
+        const from = new Date();
+        from.setMinutes(0, 0, 0);
+        const to = new Date(from.getTime() + 7 * DAY_MS);
+        let cancelled = false;
+
+        Promise.all([
+            api.get<Item<CalendarWindow>>('/calendar' + qs({ from: from.toISOString(), to: to.toISOString() })),
+            api.get<Page<Todo>>('/todos' + qs({ status: 'open', per_page: 500 })),
+            api.get<Page<Note>>('/notes' + qs({ per_page: 500 })),
+        ]).then(([calendar, openTodos, notes]) => {
+            if (cancelled) return;
+            setData({ calendar: calendar.data, notes: notes.data, noteCount: notes.meta.total });
+            setTodos(openTodos.data);
+        }).catch((failure: Error) => {
+            if (!cancelled) setError(failure.message);
+        });
+        return () => { cancelled = true; };
+    }, []);
+
+    async function complete(todo: Todo) {
+        setCompleting((set) => new Set(set).add(todo.id));
+        try {
+            await api.patch('/todos/' + todo.id, { is_done: true });
+            toast('Done ✓');
+            window.setTimeout(() => setTodos((list) => list && list.filter((t) => t.id !== todo.id)), 450);
+        } catch (failure) {
+            setCompleting((set) => { const next = new Set(set); next.delete(todo.id); return next; });
+            toast((failure as Error).message);
+        }
+    }
+
+    async function addTodo(event: FormEvent) {
+        event.preventDefault();
+        const title = newTitle.trim();
+        if (!title) return;
+        try {
+            const response = await api.post<Item<Todo>>('/todos', { title });
+            setNewTitle('');
+            setTodos((list) => [response.data, ...(list ?? [])]);
+        } catch (failure) {
+            toast((failure as Error).message);
+        }
+    }
+
+    const stat = (value: number | undefined) => error ? '–' : value === undefined ? <span className="sk num" /> : value;
+    const conflicts = data?.calendar.conflicts ?? [];
+
+    return (
+        <>
+            <header className="hero">
+                <div className="hero-icon" aria-hidden="true">🏠</div>
+                <h1>{greeting(firstName)}</h1>
+                <p className="hero-sub">{new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
+            </header>
+
+            {conflicts.length > 0 && (
+                <div className="callout warn">
+                    <span className="callout-icon">⚠️</span>
+                    <div>
+                        <strong>{conflicts.length} clash{conflicts.length === 1 ? '' : 'es'} this week.</strong>{' '}
+                        {conflicts[0].first.title} overlaps {conflicts[0].second.title} on {fmtDay(conflicts[0].first.start)}.{' '}
+                        <Link to={'/calendar?date=' + dayKey(new Date(conflicts[0].first.start))}>Review in calendar →</Link>
+                    </div>
+                </div>
+            )}
+
+            <section className="stat-row" aria-label="Summary">
+                <Link className="stat-tile" to="/notes"><span className="stat-icon">📝</span><span className="stat-num">{stat(data?.noteCount)}</span><span className="stat-label">Pages</span></Link>
+                <Link className="stat-tile" to="/todos"><span className="stat-icon">☑️</span><span className="stat-num">{stat(todos?.length)}</span><span className="stat-label">Open to-dos</span></Link>
+                <Link className="stat-tile" to="/todos?status=overdue"><span className="stat-icon">⏰</span><span className="stat-num">{stat(todos?.filter((t) => t.is_overdue).length)}</span><span className="stat-label">Overdue</span></Link>
+                <Link className="stat-tile" to="/calendar"><span className="stat-icon">📅</span><span className="stat-num">{stat(data?.calendar.events.length)}</span><span className="stat-label">Events in the next 7 days</span></Link>
+            </section>
+
+            <section className="dash-section">
+                <h2 className="section-h"><span>🕘 Jump back in</span><Link to="/notes">All pages</Link></h2>
+                <div className="card-row">
+                    {!data && !error && [0, 1, 2].map((i) => <div key={i} className="skeleton-card" />)}
+                    {data && <RecentPages notes={data.notes} />}
+                </div>
+            </section>
+
+            <div className="dash-cols">
+                <section className="dash-section">
+                    <h2 className="section-h"><span>📅 Coming up</span><Link to="/calendar">Open calendar</Link></h2>
+                    <div className="agenda" aria-busy={!data && !error}>
+                        {error ? <p className="error">{error}</p>
+                            : !data ? <SkeletonRows widths={['70%', '55%', '65%', '45%']} />
+                            : <Agenda calendar={data.calendar} />}
+                    </div>
+                </section>
+
+                <section className="dash-section">
+                    <h2 className="section-h"><span>☑️ To-dos</span><Link to="/todos">All to-dos</Link></h2>
+                    <ul className="check-list" aria-busy={!todos && !error}>
+                        {!todos && !error && [65, 80, 50].map((w) => <li key={w}><SkeletonRows widths={[w + '%']} /></li>)}
+                        {todos && !todos.length && <li className="empty-note">🎉 All done. Nice work!</li>}
+                        {todos?.slice(0, 7).map((t) => (
+                            <li key={t.id} className={'check-item' + (completing.has(t.id) ? ' completing' : '')}>
+                                <input type="checkbox" aria-label={`Mark ${t.title} as done`} checked={completing.has(t.id)}
+                                    disabled={completing.has(t.id)} onChange={() => complete(t)} />
+                                <span className="check-title">{t.title}</span>
+                                {t.due_at && <span className={'due' + (t.is_overdue ? ' overdue' : '')}>{dayLabel(new Date(t.due_at))}</span>}
+                                <PriorityPill priority={t.priority} />
+                            </li>
+                        ))}
+                        {todos && todos.length > 7 && <li className="more-link"><Link to="/todos">+ {todos.length - 7} more</Link></li>}
+                    </ul>
+                    <form className="quick-add" autoComplete="off" onSubmit={addTodo}>
+                        <span className="quick-plus">＋</span>
+                        <input ref={quickInput} type="text" maxLength={150} placeholder="Add a to-do and press Enter" aria-label="New to-do"
+                            value={newTitle} onChange={(e) => setNewTitle(e.target.value)} />
+                    </form>
+                </section>
+            </div>
+        </>
+    );
+}
+
+function RecentPages({ notes }: { notes: Note[] }) {
+    const recent = [...notes].sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || '')).slice(0, 6);
+    if (!recent.length) {
+        return (
+            <Link className="page-card empty" to="/notes?new=1">
+                <span className="page-card-icon">＋</span><span className="page-card-title">Create your first page</span>
+            </Link>
+        );
+    }
+    return (
+        <>
+            {recent.map((n) => (
+                <Link key={n.id} className="page-card" to={'/notes/' + n.id}>
+                    <span className={'page-card-top c-' + colorFor(n.id)} />
+                    <span className="page-card-icon">{n.icon || '📄'}</span>
+                    <span className="page-card-title">{n.title || 'Untitled'}</span>
+                    <span className="page-card-meta">{n.is_pinned ? '★ · ' : ''}{fmtRelative(n.updated_at)}</span>
+                </Link>
+            ))}
+        </>
+    );
+}
+
+type AgendaItem = { type: 'event'; when: string; event: Occurrence } | { type: 'todo'; when: string; todo: Todo };
+
+function Agenda({ calendar }: { calendar: CalendarWindow }) {
+    const clashKeys = new Set(calendar.conflicts.flatMap((c) => [c.first, c.second].map((o) => o.event_id + '|' + o.start)));
+    const items: AgendaItem[] = [
+        ...calendar.events.map((event) => ({ type: 'event' as const, when: event.start, event })),
+        ...calendar.todos.filter((t) => !t.is_done && t.due_at).map((todo) => ({ type: 'todo' as const, when: todo.due_at!, todo })),
+    ].sort((a, b) => new Date(a.when).getTime() - new Date(b.when).getTime());
+
+    if (!items.length) return <div className="empty-note">🌤️ Nothing scheduled for the next 7 days.</div>;
+
+    const groups = new Map<string, AgendaItem[]>();
+    items.forEach((item) => {
+        const key = dayKey(new Date(item.when));
+        groups.set(key, [...(groups.get(key) ?? []), item]);
+    });
+
+    return (
+        <>
+            {[...groups.entries()].map(([key, list]) => {
+                const label = dayLabel(new Date(list[0].when));
+                return (
+                    <div key={key} className="agenda-day">
+                        <div className={'agenda-date' + (label === 'Today' ? ' today' : '')}>{label}</div>
+                        <ul>
+                            {list.map((item) => item.type === 'event' ? (
+                                <li key={'e' + item.event.event_id + item.event.start}>
+                                    <Link to={`/calendar?date=${key}`} className="agenda-item">
+                                        <span className={'dot c-' + colorFor(item.event.event_id)} />
+                                        <span className="agenda-time">{fmtTime(item.event.start)}</span>
+                                        <span className="agenda-title">{item.event.title}{item.event.is_recurring && <> <span className="muted">↻</span></>}</span>
+                                        {clashKeys.has(item.event.event_id + '|' + item.event.start) && <span className="pill p-high" title="Overlaps another event">Clash</span>}
+                                    </Link>
+                                </li>
+                            ) : (
+                                <li key={'t' + item.todo.id}>
+                                    <Link to={'/todos?open=' + item.todo.id} className="agenda-item">
+                                        <span className="dot todo" />
+                                        <span className="agenda-time">{fmtTime(item.when)}</span>
+                                        <span className="agenda-title">☐ {item.todo.title}</span>
+                                        <PriorityPill priority={item.todo.priority} />
+                                    </Link>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                );
+            })}
+        </>
+    );
+}

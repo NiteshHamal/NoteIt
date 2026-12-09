@@ -1,162 +1,70 @@
 # NoteIt
 
-An online **notes + to-do + calendar** service built for the *Cloud Computing Development* module (Leeds Beckett).
+Notes, to-dos and a calendar in one place. This repo is the web client: a React + TypeScript app built with Vite.
+The API is a separate Laravel service: [noteit-services](https://github.com/NiteshHamal/noteit-services).
 
-* **Service** – Laravel REST API under `/api/v1` (Sanctum auth, JSON, versioned)
-* **Client** – Blade pages + plain JavaScript (`public/js`) that call the API – no build step.
-  Notes work like Notion: a sidebar page tree with sub-pages, emoji icons, pinned pages, and a block editor
-  (`public/js/editor.js`: `/` commands, Markdown shortcuts, drag to reorder, autosave). Pages are stored as Markdown.
-* **Algorithms** – recurring-event expansion (`app/Services/RecurrenceService.php`) and calendar clash detection (`app/Services/ConflictService.php`)
-* **Architecture** – thin controllers → services → repositories (interfaces bound in a service provider), immutable DTOs
-* **Microservices** – reminders run in the separate `noteit-services` repo (reminder scheduler, notifier)
-  that talks to this app through a token-protected internal API and a message queue (RabbitMQ / Azure Service Bus)
-* **CI** – GitHub Actions: Pint and PHPUnit on MySQL 8.4 (PHP 8.3 and 8.4)
-* **Target cloud** – Azure App Service + managed MySQL
+## Run it
 
-## Run it locally
-
-Requirements: PHP 8.3+ (with `pdo_sqlite`), Composer.
+Needs Node 22.22+ (or 24+) and the API running on http://localhost:8001 (see noteit-services).
 
 ```bash
-composer install
-cp .env.example .env
-php artisan key:generate
-touch database/database.sqlite          # local database (SQLite)
-php artisan migrate --seed              # creates tables + demo user
-php artisan serve                       # http://localhost:8000
+npm install
+npm run dev          # http://localhost:5180
 ```
 
-Demo login: **demo@noteit.test** / **password**
+The dev server forwards `/api` and `/sanctum` to the API, so the browser sees a single origin. To use a different
+API address, set `NOTEIT_API=http://host:port` before `npm run dev`.
 
-Run the tests (they use an in-memory SQLite database, nothing is touched):
+| Command | |
+|---|---|
+| `npm run dev` | Dev server with hot reload |
+| `npm run build` | Type check, then a production build in `dist/` |
+| `npm run preview` | Serve the production build (with the same `/api` forwarding) |
+| `npm run typecheck` / `npm run lint` / `npm test` | TypeScript, ESLint, Vitest |
 
-```bash
-php artisan test
-vendor/bin/pint --test                  # code style
-```
+## Signing in
 
-To run them against MySQL like CI does, set the DB variables first, e.g.
-`DB_CONNECTION=mysql DB_DATABASE=noteit_test DB_USERNAME=root php artisan test`.
+The app uses Laravel Sanctum's cookie sign-in for single-page apps. It never stores a token.
 
-Create a user or reset a password from the command line:
+1. `GET /sanctum/csrf-cookie` sets the `XSRF-TOKEN` cookie.
+2. `POST /api/v1/auth/login` (or `/register`) starts the session.
+3. Every later request sends the session cookie, and the `XSRF-TOKEN` value comes back as the `X-XSRF-TOKEN` header (`src/lib/api.ts`).
 
-```bash
-php artisan noteit:user someone@example.com --name="Someone"
-```
+A `401` from the API sends you back to the sign-in page.
 
-`make help` lists shortcuts for all of the above.
+## What's inside
 
-Probes: `GET /up` (liveness: the app boots) and `GET /health` (readiness: database + cache, `503` when either fails).
+- **Dashboard**: greeting, counts, recently edited pages, the next 7 days (with clashes) and a quick to-do list.
+- **Notes**: a Notion-style page tree with sub-pages, pins, tags, emoji icons and search. A block editor with a `/` menu, Markdown shortcuts and drag to reorder. Pages save as you type.
+- **To-dos**: a table you edit in place, a board grouped by priority (drag to re-prioritise), a side panel for details, filters and search.
+- **Calendar**: month, week and list views, repeating events, clash warnings, and drag to move or resize, with Undo.
+- **Everywhere**:
+  - ⌘K / Ctrl K search and commands.
+  - Keyboard shortcuts: press `?` to list them.
+  - Light, dark or system theme.
+  - Undo instead of "Are you sure?".
+  - Loading placeholders.
+  - Works offline from saved copies, and can be installed as an app.
+  - Accessible: WCAG AA contrast, keyboard focus, labelled controls.
 
-Old API tokens and password resets are pruned by Laravel's scheduler: run `php artisan schedule:work` next to the app.
-
-## CI/CD
-
-`.github/workflows/ci.yml` runs on every push and pull request: PHP 8.3 and 8.4 against a MySQL 8.4 service,
-`pint --test`, then `php artisan test`.
-
-## Architecture
-
-```
-HTTP ─▶ Controller ─▶ Service ─▶ Repository (interface) ─▶ Eloquent model
-          │            │                                 
-          │            └─ RecurrenceService / ConflictService (pure algorithms)
-          └─ FormRequest (validation) + Resource (JSON shape)
-```
-
-* **Controllers** only validate, call one service method and shape the response.
-* **Services** (`app/Services`) hold the rules: page-tree cycles, completed-at handling, event end-after-start,
-  calendar windows, reminders.
-* **Repositories** (`app/Contracts/Repositories` → `app/Repositories/Eloquent`) are the only place that builds queries.
-  `RepositoryServiceProvider` binds each interface, so a service can be tested or re-backed without touching it.
-* **DTOs** (`app/DataTransferObjects`) are `readonly` value objects passed between layers:
-  `Occurrence`, `CalendarWindow`, `Reminder`, `Notification`.
-
-### Talking to the microservices
+## Layout
 
 ```
-noteit-services                                        NoteIt (this repo)
-┌──────────────┐  GET /api/internal/v1/reminders     ┌───────────────────────┐
-│  scheduler   │ ─────────────────────────────────▶  │ ReminderService       │
-└──────┬───────┘   Bearer NOTEIT_INTERNAL_TOKEN      └───────────────────────┘
-       │ reminder.due (RabbitMQ / Service Bus)
-┌──────▼───────┐  GET /notifications?user_id=…      ┌───────────────────────┐
-│   notifier   │ ◀─────────────────────────────────  │ /api/v1/notifications │ ◀─ dashboard 🔔
-└──────────────┘                                     └───────────────────────┘
+src/
+  main.tsx, App.tsx      providers and routes (react-router)
+  context/               signed-in user (AuthContext), toasts / Undo / palette (UiContext)
+  components/            app and guest layouts, ⌘K palette, shortcut sheet, dialog, popover
+  pages/                 Dashboard, Notes, Todos, Calendar (+ EventDialog), Login, Register
+  lib/                   API client, types, date formatting, shortcuts, theme, offline state
+  editor/                the block editor: framework-free DOM code that Notes mounts in a ref
+  styles/noteit.css      all styles (light and dark themes as CSS variables)
+public/sw.js             service worker (production builds only)
 ```
 
-* `/api/internal/v1/*` needs `Authorization: Bearer $NOTEIT_INTERNAL_TOKEN` (compared in constant time) and answers `404`
-  when no token is configured, so it is off by default.
-* `/api/v1/notifications` proxies the notifier's feed for the signed-in user. If `NOTEIT_NOTIFIER_URL` is unset or the
-  notifier is down it returns an empty list with `meta.enabled` telling the dashboard whether to show the section.
+## Deploying
 
-## Project layout
+`npm run build` produces static files in `dist/`.
 
-```
-app/
-  Console/Commands/          noteit:user (create a user / reset a password)
-  Contracts/                 repository + notification-feed interfaces
-  DataTransferObjects/       Occurrence, CalendarWindow, Reminder, Notification
-  Http/Controllers/Api/V1/   service: Auth, Note, Todo, Event, Calendar, Notification, Health
-  Http/Controllers/Internal/ service-to-service API (reminders for the microservices)
-  Http/Controllers/Web/      client: session login + page controllers
-  Http/Middleware/           AuthenticateInternalService (internal bearer token)
-  Http/Requests/<Feature>/   validation (Form Requests)
-  Http/Resources/            JSON shape of each model
-  Models/                    User, Note, Tag, Todo, Event
-  Providers/                 RepositoryServiceProvider (interface → implementation bindings)
-  Repositories/Eloquent/     all database queries
-  Services/                  business rules + RecurrenceService, ConflictService (the algorithms)
-  Support/Time.php           everything is stored in UTC
-config/noteit.php            limits, internal token, notifier URL
-resources/views/             Blade layouts + pages
-public/js, public/css        client scripts and styles (served as-is)
-routes/api.php               /api/v1 endpoints
-routes/web.php               page routes
-tests/Unit                   algorithm tests (no framework needed)
-tests/Feature                API + page tests
-```
-
-## API summary (`/api/v1`)
-
-| Method | Path | Purpose |
-|---|---|---|
-| GET | `/health` | public health probe (DB check); `/health` and `/up` at the site root are the probes |
-| POST | `/auth/register` | create account → `{user, token}` |
-| POST | `/auth/login` | `{email, password}` → `{user, token}` |
-| GET | `/auth/me` | current user |
-| POST | `/auth/logout` | revoke the bearer token |
-| GET/POST | `/notes` | list (`?search=&tag=&parent_id=&per_page=`, `parent_id=root` for top-level, `per_page` up to 500) / create (`title`, `body`, `icon`, `parent_id`, `is_pinned`, `tags`) |
-| GET/PATCH/DELETE | `/notes/{id}` | read / update (a page can't be moved inside itself) / delete (sub-pages are deleted too) |
-| GET/POST | `/todos` | list (`?status=all\|open\|done\|overdue`) / create |
-| GET/PATCH/DELETE | `/todos/{id}` | read / update (e.g. `{"is_done": true}`) / delete |
-| GET/POST | `/events` | stored events / create (supports `recurrence`, `recurrence_interval`, `recurrence_until`) |
-| GET/PATCH/DELETE | `/events/{id}` | read / update series / delete |
-| GET | `/calendar?from=&to=` | occurrences + due to-dos + clashes for a window (max 366 days) |
-| GET | `/search?q=&limit=` | quick search (⌘K): best-matching pages, to-dos and events, `limit` (1–20, default 5) per kind |
-| GET | `/notifications?limit=` | the user's reminder feed from the notifier service (empty when it isn't configured) |
-
-Internal (`/api/internal/v1`, service token, not for browsers):
-
-| Method | Path | Purpose |
-|---|---|---|
-| GET | `/reminders?from=&to=` | every user's open to-dos due and event occurrences starting in the window (max 24 h), each with a stable `key` |
-
-Authentication: send `Authorization: Bearer <token>` (Postman, curl) – or just use the website, which uses its session cookie.
-
-Example:
-
-```bash
-curl -X POST http://localhost:8000/api/v1/auth/login \
-  -H "Accept: application/json" -H "Content-Type: application/json" \
-  -d '{"email":"demo@noteit.test","password":"password"}'
-
-curl "http://localhost:8000/api/v1/calendar?from=2026-12-01T00:00:00Z&to=2027-01-01T00:00:00Z" \
-  -H "Accept: application/json" -H "Authorization: Bearer <token>"
-```
-
-## Notes
-
-* All date-times are stored and returned in **UTC** (ISO 8601); the browser converts to local time.
-* Editing a recurring event changes the whole series (no per-occurrence exceptions).
-* Recurrence arithmetic is done in UTC, so a daily event keeps its UTC time when clocks change.
+- Serve them with any web server. Send unknown paths to `index.html`, so links such as `/notes/12` work.
+- Forward `/api` and `/sanctum` to the Laravel service on the same domain.
+- On the API, list the site's host in `SANCTUM_STATEFUL_DOMAINS` and its origin in `FRONTEND_URL`.

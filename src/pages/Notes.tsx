@@ -1,0 +1,712 @@
+/**
+ * Notes: a Notion-style workspace.
+ *   - sidebar page tree with sub-pages, pinned pages, search and tag filter
+ *   - page view with emoji icon, inline title, tags, block editor and sub-page list
+ *   - autosave (no Save button); the URL (/notes/12) is the open page, /notes?new=1 starts a new one
+ *
+ * The block editor (src/editor) is plain DOM code: it is mounted once into a ref and driven imperatively,
+ * and so is the contenteditable title. Everything around them is React state.
+ */
+import { Fragment, useCallback, useEffect, useRef, useState, type ClipboardEvent, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { SidebarSlot } from '../components/AppLayout';
+import { Popover } from '../components/Popover';
+import { useUi } from '../context/UiContext';
+import { NoteEditor, type NoteEditorInstance } from '../editor/editor.js';
+import { api } from '../lib/api';
+import { fmtDateTime } from '../lib/format';
+import { useShortcuts } from '../lib/shortcuts';
+import type { Item, Note, Page } from '../lib/types';
+
+const DEFAULT_ICON = '📄';
+const EMOJIS = ['📄', '📝', '📘', '📗', '📕', '📙', '📓', '📒', '📚', '🗂️', '📁', '📌', '⭐', '💡', '🧠', '🎯',
+    '✅', '📅', '⏰', '🚀', '🛠️', '💻', '☁️', '🔒', '🧪', '📊', '📈', '💬', '✏️', '🎓', '🏠', '❤️',
+    '🔥', '🌱', '🎨', '🎵', '✈️', '🍕', '☕', '💰', '🧾', '🏃', '🐞', '🔗', '🧩', '📷', '🌍', '🙂'];
+const EXPANDED_KEY = 'noteit.expanded';
+
+type SaveState = 'idle' | 'saving' | 'saved' | 'error';
+type Pages = Map<number, Note>;
+interface Dirty { id: number; title: boolean; body: boolean }
+type Menu = { kind: 'page' | 'move' | 'emoji'; anchor: HTMLElement } | null;
+
+const titleOf = (note: Note | undefined | null) => (note?.title && note.title.trim()) || 'Untitled';
+const iconOf = (note: Note | undefined | null) => note?.icon || DEFAULT_ICON;
+
+function childrenOf(pages: Pages, id: number | null): Note[] {
+    return [...pages.values()]
+        .filter((n) => (n.parent_id ?? null) === id || (id === null && n.parent_id !== null && !pages.has(n.parent_id)))
+        .sort((a, b) => a.id - b.id);
+}
+
+function ancestorsOf(pages: Pages, note: Note): Note[] {
+    const chain: Note[] = [];
+    let parent = note.parent_id !== null ? pages.get(note.parent_id) : undefined;
+    while (parent && !chain.includes(parent)) {
+        chain.unshift(parent);
+        parent = parent.parent_id !== null ? pages.get(parent.parent_id) : undefined;
+    }
+    return chain;
+}
+
+function descendantIds(pages: Pages, id: number): number[] {
+    const ids: number[] = [];
+    const walk = (pid: number) => childrenOf(pages, pid).forEach((c) => { ids.push(c.id); walk(c.id); });
+    walk(id);
+    return ids;
+}
+
+function readExpanded(): Set<number> {
+    try {
+        return new Set(JSON.parse(localStorage.getItem(EXPANDED_KEY) || '[]'));
+    } catch {
+        return new Set();
+    }
+}
+
+/** The page title as saved: one line, at most 150 characters. */
+function titleTextOf(el: HTMLElement | null): string {
+    return (el?.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 150);
+}
+
+/** What to PATCH for the fields that changed, read from the title and the editor. */
+function payloadFor(d: Dirty, titleEl: HTMLElement | null, editor: NoteEditorInstance | null): Partial<Note> {
+    const payload: Partial<Note> = {};
+    if (d.title) payload.title = titleTextOf(titleEl) || 'Untitled';
+    if (d.body && editor) payload.body = editor.getMarkdown();
+    return payload;
+}
+
+function placeCaretAtEnd(el: HTMLElement) {
+    el.focus();
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    range.collapse(false);
+    const sel = getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(range);
+}
+
+export function Notes() {
+    const { toast, undoable } = useUi();
+    const navigate = useNavigate();
+    const [params, setParams] = useSearchParams();
+    const routeId = Number(useParams().id) || null;
+
+    const [pages, setPagesState] = useState<Pages>(new Map());
+    const [loaded, setLoaded] = useState(false);
+    const [currentId, setCurrentId] = useState<number | null>(null);
+    const [liveTitle, setLiveTitle] = useState('');
+    const [filterText, setFilterText] = useState('');
+    const [activeTag, setActiveTag] = useState('');
+    const [expanded, setExpanded] = useState<Set<number>>(readExpanded);
+    const [saveState, setSaveState] = useState<SaveState>('idle');
+    const [saveError, setSaveError] = useState('');
+    const [menu, setMenu] = useState<Menu>(null);
+    const [moveQuery, setMoveQuery] = useState('');
+    const [tagText, setTagText] = useState('');
+
+    const titleRef = useRef<HTMLHeadingElement>(null);
+    const editorRoot = useRef<HTMLDivElement>(null);
+    const slashMenu = useRef<HTMLDivElement>(null);
+    const menuButton = useRef<HTMLButtonElement>(null);
+    const editor = useRef<NoteEditorInstance | null>(null);
+
+    // Autosave bookkeeping: plain refs, read by event handlers and the save queue.
+    const pagesRef = useRef(pages);
+    const currentRef = useRef<number | null>(null);
+    const dirty = useRef<Dirty | null>(null);
+    const saveTimer = useRef<number | undefined>(undefined);
+    const queue = useRef<Promise<unknown>>(Promise.resolve());
+    const failed = useRef(false);
+    const freshId = useRef<number | null>(null);
+    const creating = useRef(false);
+    const focusTitle = useRef(false);
+
+    const setPages = useCallback((update: (prev: Pages) => Pages) => {
+        const next = update(pagesRef.current);
+        pagesRef.current = next;
+        setPagesState(next);
+    }, []);
+
+    const current = currentId !== null ? pages.get(currentId) ?? null : null;
+
+    useEffect(() => {
+        localStorage.setItem(EXPANDED_KEY, JSON.stringify([...expanded]));
+    }, [expanded]);
+
+    // ---- saving -------------------------------------------------------------------------
+
+    /** PATCH one page, after any save already on its way. Updates the local copy. */
+    const send = useCallback((id: number, payload: Partial<Note>, onFail?: () => void): Promise<Note | null> => {
+        setSaveState('saving');
+        const run = queue.current.then(async () => {
+            try {
+                const response = await api.patch<Item<Note>>('/notes/' + id, payload);
+                setPages((prev) => new Map(prev).set(id, response.data));
+                failed.current = false;
+                if (!dirty.current) setSaveState('saved');
+                return response.data;
+            } catch (failure) {
+                failed.current = true;
+                setSaveState('error');
+                setSaveError((failure as Error).message);
+                toast((failure as Error).message);
+                onFail?.();
+                return null;
+            }
+        });
+        queue.current = run;
+        return run;
+    }, [setPages, toast]);
+
+    /** Send the pending title/body change now. Resolves once every queued save has finished. */
+    const flush = useCallback((): Promise<unknown> => {
+        window.clearTimeout(saveTimer.current);
+        const d = dirty.current;
+        if (d) {
+            const payload = payloadFor(d, titleRef.current, editor.current);
+            dirty.current = null;
+            send(d.id, payload, () => {
+                // on failure, mark the same fields dirty again so a retry resends them
+                if (currentRef.current === d.id) {
+                    const again = dirty.current ?? { id: d.id, title: false, body: false };
+                    dirty.current = { ...again, title: again.title || d.title, body: again.body || d.body };
+                }
+            });
+        }
+        return queue.current;
+    }, [send]);
+
+    const markDirty = useCallback((field: 'title' | 'body') => {
+        const id = currentRef.current;
+        if (id === null) return;
+        if (!dirty.current || dirty.current.id !== id) dirty.current = { id, title: false, body: false };
+        dirty.current[field] = true;
+        setSaveState('saving');
+        window.clearTimeout(saveTimer.current);
+        saveTimer.current = window.setTimeout(flush, 700);
+    }, [flush]);
+
+    // ---- the editor: mounted once, destroyed when leaving Notes (after a last save) ---------
+
+    useEffect(() => {
+        const instance = NoteEditor(editorRoot.current!, {
+            slashMenu: slashMenu.current!,
+            onChange: () => markDirty('body'),
+            onExitTop: () => titleRef.current && placeCaretAtEnd(titleRef.current),
+        });
+        editor.current = instance;
+        return () => {
+            flush();
+            instance.destroy();
+            editor.current = null;
+        };
+    }, [flush, markDirty]);
+
+    // Closing the tab: last chance to save (keepalive), and a warning if the last save failed.
+    useEffect(() => {
+        const onPageHide = () => {
+            const d = dirty.current;
+            if (!d) return;
+            api.patch('/notes/' + d.id, payloadFor(d, titleRef.current, editor.current), { keepalive: true }).catch(() => {});
+            dirty.current = null;
+        };
+        const onBeforeUnload = (event: BeforeUnloadEvent) => {
+            if (failed.current) event.preventDefault();
+        };
+        window.addEventListener('pagehide', onPageHide);
+        window.addEventListener('beforeunload', onBeforeUnload);
+        return () => {
+            window.removeEventListener('pagehide', onPageHide);
+            window.removeEventListener('beforeunload', onBeforeUnload);
+        };
+    }, []);
+
+    // ---- loading and opening pages --------------------------------------------------------
+
+    useEffect(() => {
+        let cancelled = false;
+        api.get<Page<Note>>('/notes?per_page=500')
+            .then((response) => { if (!cancelled) setPages(() => new Map(response.data.map((n) => [n.id, n]))); })
+            .catch((failure: Error) => toast(failure.message))
+            .finally(() => { if (!cancelled) setLoaded(true); });
+        return () => { cancelled = true; };
+    }, [setPages, toast]);
+
+    const createPage = useCallback(async (parentId: number | null = null) => {
+        if (creating.current) return; // a double click or a repeated Enter makes one page, not several
+        creating.current = true;
+        await flush();
+        try {
+            const response = await api.post<Item<Note>>('/notes', { title: 'Untitled', parent_id: parentId });
+            setPages((prev) => new Map(prev).set(response.data.id, response.data));
+            if (parentId) setExpanded((set) => new Set(set).add(parentId));
+            freshId.current = response.data.id;
+            navigate('/notes/' + response.data.id);
+        } catch (failure) {
+            toast((failure as Error).message);
+        } finally {
+            creating.current = false;
+        }
+    }, [flush, navigate, setPages, toast]);
+
+    // /notes?new=1 (quick search "New page") starts a new top-level page.
+    const wantsNew = params.has('new');
+    useEffect(() => {
+        if (!loaded || !wantsNew) return;
+        // A one-shot command in the URL: act on it, then remove it from the URL.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        createPage(null);
+        setParams((p) => { p.delete('new'); return p; }, { replace: true });
+    }, [loaded, wantsNew, setParams, createPage]);
+
+    // Open the page in the URL; /notes on its own opens the first pinned or top-level page.
+    useEffect(() => {
+        if (!loaded || wantsNew) return;
+        const all = pagesRef.current;
+        if (routeId === null) {
+            if (creating.current) return; // a new page is on its way
+            const first = [...all.values()].find((n) => n.is_pinned) ?? childrenOf(all, null)[0];
+            if (first) navigate('/notes/' + first.id, { replace: true });
+            else {
+                flush();
+                currentRef.current = null;
+                setCurrentId(null);
+            }
+            return;
+        }
+
+        flush(); // the previous page: reads the title and editor before they change
+        const note = all.get(routeId);
+        currentRef.current = note ? note.id : null;
+        setCurrentId(note ? note.id : null);
+        setMenu(null);
+        failed.current = false;
+        setSaveState('idle');
+        if (!note) return;
+
+        const fresh = freshId.current === note.id;
+        const shownTitle = fresh && note.title === 'Untitled' ? '' : note.title;
+        if (titleRef.current) titleRef.current.textContent = shownTitle;
+        setLiveTitle(shownTitle);
+        editor.current?.setMarkdown(note.body || '');
+        setExpanded((set) => {
+            const ancestors = ancestorsOf(all, note).map((a) => a.id).filter((id) => !set.has(id));
+            return ancestors.length ? new Set([...set, ...ancestors]) : set;
+        });
+        window.scrollTo(0, 0);
+        if (fresh) {
+            freshId.current = null;
+            focusTitle.current = true; // once the page is shown (see below)
+        }
+    }, [routeId, loaded, wantsNew, navigate, flush]);
+
+    // A new page: put the caret in its title once the article is visible.
+    useEffect(() => {
+        if (focusTitle.current && currentId !== null) {
+            focusTitle.current = false;
+            titleRef.current?.focus();
+        }
+    }, [currentId]);
+
+    useEffect(() => {
+        document.title = (current ? (liveTitle || 'Untitled') : 'Notes') + ' · NoteIt';
+    }, [current, liveTitle]);
+
+    // ---- page actions -----------------------------------------------------------------------
+
+    /** Change a field straight away on screen, then save it. */
+    function change(payload: Partial<Note>) {
+        if (!current) return Promise.resolve(null);
+        setPages((prev) => new Map(prev).set(current.id, { ...current, ...payload }));
+        return send(current.id, payload);
+    }
+
+    function togglePin() {
+        if (!current) return;
+        const pinned = !current.is_pinned;
+        change({ is_pinned: pinned }).then((saved) => saved && toast(pinned ? 'Pinned to sidebar' : 'Unpinned'));
+    }
+
+    function addTag(event: ReactKeyboardEvent<HTMLInputElement>) {
+        if (!current) return;
+        const tags = current.tags ?? [];
+        if (event.key === 'Enter' || event.key === ',') {
+            event.preventDefault();
+            const tag = tagText.trim().replace(/^#/, '').toLowerCase();
+            if (!tag) return;
+            if (tags.length >= 10) { toast('A page can have at most 10 tags.'); return; }
+            setTagText('');
+            if (!tags.includes(tag)) change({ tags: [...tags, tag].sort() });
+        } else if (event.key === 'Backspace' && tagText === '' && tags.length) {
+            change({ tags: tags.slice(0, -1) });
+        }
+    }
+
+    function move(parentId: number | null) {
+        setMenu(null);
+        if (!current) return;
+        if (parentId) setExpanded((set) => new Set(set).add(parentId));
+        change({ parent_id: parentId }).then((saved) => {
+            if (saved) toast('Moved to ' + (parentId ? titleOf(pagesRef.current.get(parentId)) : 'top level'));
+        });
+    }
+
+    async function deletePage() {
+        const note = current;
+        if (!note) return;
+        setMenu(null);
+        await flush();
+        const all = pagesRef.current;
+        const ids = [note.id, ...descendantIds(all, note.id)];
+        const removed = ids.map((id) => all.get(id)).filter((n): n is Note => !!n);
+        const message = ids.length > 1
+            ? `Deleted "${titleOf(note)}" and ${ids.length - 1} sub-page${ids.length === 2 ? '' : 's'}`
+            : `Deleted "${titleOf(note)}"`;
+
+        // hide the page (and its sub-pages) until the delete is final
+        setPages((prev) => {
+            const next = new Map(prev);
+            ids.forEach((id) => next.delete(id));
+            return next;
+        });
+        dirty.current = null;
+        currentRef.current = null;
+        const left = pagesRef.current;
+        const next = (note.parent_id !== null ? left.get(note.parent_id) : undefined) ?? childrenOf(left, null)[0];
+        navigate(next ? '/notes/' + next.id : '/notes', { replace: true });
+
+        undoable(message, {
+            commit: (keepalive) => api.del('/notes/' + note.id, { keepalive }),
+            undo: () => {
+                setPages((prev) => {
+                    const restored = new Map(prev);
+                    removed.forEach((page) => restored.set(page.id, page));
+                    return restored;
+                });
+                navigate('/notes/' + note.id);
+            },
+        });
+    }
+
+    // ---- title ------------------------------------------------------------------------------
+
+    function onTitleKeyDown(event: ReactKeyboardEvent) {
+        if (event.key === 'Enter' || event.key === 'ArrowDown') {
+            event.preventDefault();
+            editor.current?.enterFromTitle();
+        }
+    }
+
+    function onTitlePaste(event: ClipboardEvent) {
+        event.preventDefault();
+        const text = event.clipboardData.getData('text/plain').replace(/\s+/g, ' ');
+        document.execCommand('insertText', false, text);
+    }
+
+    function onTitleInput() {
+        const el = titleRef.current;
+        if (el && el.textContent === '') el.innerHTML = '';
+        setLiveTitle(titleTextOf(el));
+        markDirty('title');
+    }
+
+    // ---- shortcuts ------------------------------------------------------------------------
+
+    useEffect(() => {
+        const onKeyDown = (event: KeyboardEvent) => {
+            // Cmd/Ctrl + S: save now (the page also saves by itself)
+            if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's' && !event.shiftKey) {
+                event.preventDefault();
+                flush().then(() => currentRef.current !== null && !failed.current && toast('Saved'));
+            }
+        };
+        document.addEventListener('keydown', onKeyDown);
+        return () => document.removeEventListener('keydown', onKeyDown);
+    }, [flush, toast]);
+
+    useShortcuts([
+        { keys: 'n', label: 'New page', run: () => createPage(null), group: 'Notes' },
+        { keys: 'e', label: 'Continue writing (caret at the end)', run: () => current && editor.current?.focusEnd(), group: 'Notes' },
+        { keys: '⌘ S', label: 'Save now', run: null, group: 'Notes' },
+        { keys: '/', label: 'Block menu (on an empty line)', run: null, group: 'Editor' },
+        { keys: '⌘ B', label: 'Bold', run: null, group: 'Editor' },
+        { keys: '⌘ I', label: 'Italic', run: null, group: 'Editor' },
+        { keys: '⌘ E', label: 'Inline code', run: null, group: 'Editor' },
+        { keys: '⌘ K', label: 'Link (with text selected)', run: null, group: 'Editor' },
+        { keys: '⌘ ⇧ S', label: 'Strikethrough', run: null, group: 'Editor' },
+    ]);
+
+    // ---- render -----------------------------------------------------------------------------
+
+    const liveName = (note: Note) => (note.id === currentId ? liveTitle || 'Untitled' : titleOf(note));
+    const allTags = [...new Set([...pages.values()].flatMap((n) => n.tags ?? []))].sort();
+    const kids = current ? childrenOf(pages, current.id) : [];
+    const saveLabel = { saving: 'Saving…', saved: 'Saved', error: 'Not saved – click to retry', idle: '' }[saveState];
+
+    return (
+        <>
+            <SidebarSlot>
+                <PageTree
+                    pages={pages}
+                    loaded={loaded}
+                    currentId={currentId}
+                    liveName={liveName}
+                    filterText={filterText}
+                    onFilterText={setFilterText}
+                    tags={allTags}
+                    activeTag={activeTag}
+                    onTag={(tag) => setActiveTag(tag === activeTag ? '' : tag)}
+                    expanded={expanded}
+                    onToggle={(id) => setExpanded((set) => {
+                        const next = new Set(set);
+                        if (next.has(id)) next.delete(id); else next.add(id);
+                        return next;
+                    })}
+                    onCreate={createPage}
+                />
+            </SidebarSlot>
+
+            <div className="page-bar">
+                <nav className="crumbs" aria-label="Breadcrumb">
+                    {current && [...ancestorsOf(pages, current), current].map((n, i) => (
+                        <Fragment key={n.id}>
+                            {i > 0 && <span className="crumb-sep">/</span>}
+                            <Link to={'/notes/' + n.id} className="crumb">{iconOf(n)} {liveName(n)}</Link>
+                        </Fragment>
+                    ))}
+                </nav>
+                <span className={'save-status ' + saveState} aria-live="polite" title={saveState === 'error' ? saveError : ''}
+                    onClick={() => { if (failed.current) flush(); }}>{saveLabel}</span>
+                {current && (
+                    <>
+                        <button type="button" className={'icon-btn' + (current.is_pinned ? ' on' : '')} aria-pressed={current.is_pinned}
+                            title={current.is_pinned ? 'Unpin from sidebar' : 'Pin to sidebar'} onClick={togglePin}>
+                            {current.is_pinned ? '★' : '☆'}
+                        </button>
+                        <button ref={menuButton} type="button" className="icon-btn" title="More" aria-haspopup="menu"
+                            onClick={(e) => setMenu(menu?.kind === 'page' ? null : { kind: 'page', anchor: e.currentTarget })}>⋯</button>
+                    </>
+                )}
+            </div>
+
+            {loaded && !current && (
+                <div className="empty-state">
+                    <div className="empty-emoji">📝</div>
+                    <h2>No page selected</h2>
+                    <p className="muted">Pick a page from the sidebar or start a new one.</p>
+                    <button type="button" className="btn primary" onClick={() => createPage(null)}>＋ New page</button>
+                </div>
+            )}
+
+            {!loaded && (
+                <div className="page sk-page" aria-busy="true" aria-label="Loading page">
+                    <span className="sk icon" /><span className="sk title" />
+                    {['90%', '75%', '82%', '40%'].map((w) => <span key={w} className="sk" style={{ '--w': w } as CSSProperties} />)}
+                </div>
+            )}
+
+            {/* Always in the DOM: the editor instance lives as long as this page. */}
+            <article className="page" hidden={!current}>
+                <div className="page-head">
+                    {current?.icon ? (
+                        <button type="button" className="page-icon" title="Change icon" aria-label="Change icon"
+                            onClick={(e) => setMenu(menu?.kind === 'emoji' ? null : { kind: 'emoji', anchor: e.currentTarget })}>{current.icon}</button>
+                    ) : (
+                        <button type="button" className="ghost-action add-icon"
+                            onClick={(e) => setMenu(menu?.kind === 'emoji' ? null : { kind: 'emoji', anchor: e.currentTarget })}>☺ Add icon</button>
+                    )}
+                    <h1 ref={titleRef} className="page-title" contentEditable suppressContentEditableWarning spellCheck
+                        data-placeholder="Untitled"
+                        onKeyDown={onTitleKeyDown} onPaste={onTitlePaste} onInput={onTitleInput} onBlur={() => flush()} />
+
+                    <div className="page-props">
+                        <span className="prop-label">Tags</span>
+                        <div className="chips">
+                            {(current?.tags ?? []).map((t) => (
+                                <span key={t} className="chip tag">#{t}
+                                    <button type="button" aria-label={'Remove tag ' + t}
+                                        onClick={() => current && change({ tags: (current.tags ?? []).filter((x) => x !== t) })}>×</button>
+                                </span>
+                            ))}
+                        </div>
+                        <input className="tag-input" type="text" maxLength={40} placeholder="Add a tag…" aria-label="Add a tag" list="tag-options"
+                            value={tagText} onChange={(e) => setTagText(e.target.value)} onKeyDown={addTag} />
+                        <datalist id="tag-options">{allTags.map((t) => <option key={t} value={t} />)}</datalist>
+                    </div>
+                </div>
+
+                <div ref={editorRoot} className="editor" aria-label="Page content" />
+
+                {kids.length > 0 && (
+                    <section className="subpages">
+                        <div className="sb-label">Sub-pages</div>
+                        <ul>
+                            {kids.map((k) => <li key={k.id}><Link to={'/notes/' + k.id}>{iconOf(k)} <span>{titleOf(k)}</span></Link></li>)}
+                        </ul>
+                    </section>
+                )}
+                <button type="button" className="ghost-action add-subpage" onClick={() => current && createPage(current.id)}>＋ Add a sub-page</button>
+            </article>
+
+            <div ref={slashMenu} className="menu slash-menu" role="listbox" hidden />
+
+            {menu?.kind === 'page' && current && (
+                <Popover anchor={menu.anchor} align="right" role="menu" onClose={() => setMenu(null)}>
+                    <button type="button" role="menuitem" onClick={() => { setMenu(null); createPage(current.id); }}>📄 Add sub-page</button>
+                    <button type="button" role="menuitem" onClick={() => { setMoveQuery(''); setMenu({ kind: 'move', anchor: menu.anchor }); }}>↪ Move to…</button>
+                    <button type="button" role="menuitem" className="danger" onClick={deletePage}>🗑 Delete</button>
+                    <div className="menu-meta">Created {fmtDateTime(current.created_at)}<br />Last edited {fmtDateTime(current.updated_at)}</div>
+                </Popover>
+            )}
+
+            {menu?.kind === 'move' && current && (
+                <Popover anchor={menu.anchor} align="right" className="move-menu" onClose={() => setMenu(null)}>
+                    <input type="search" placeholder="Move page to…" aria-label="Move page to" autoFocus
+                        value={moveQuery} onChange={(e) => setMoveQuery(e.target.value)} />
+                    <div className="menu-scroll">
+                        <MoveTargets pages={pages} current={current} query={moveQuery} onMove={move} />
+                    </div>
+                </Popover>
+            )}
+
+            {menu?.kind === 'emoji' && current && (
+                <Popover anchor={menu.anchor} className="emoji-picker" onClose={() => setMenu(null)}>
+                    <div className="emoji-grid">
+                        {EMOJIS.map((e) => (
+                            <button key={e} type="button" aria-label={e} onClick={() => { setMenu(null); change({ icon: e }); }}>{e}</button>
+                        ))}
+                    </div>
+                    <button type="button" className="btn small ghost" onClick={() => { setMenu(null); change({ icon: null }); }}>Remove icon</button>
+                </Popover>
+            )}
+        </>
+    );
+}
+
+// ---------------------------------------------------------------------------------------------
+// sidebar: search, tags, pinned pages and the page tree
+// ---------------------------------------------------------------------------------------------
+
+interface TreeProps {
+    pages: Pages;
+    loaded: boolean;
+    currentId: number | null;
+    liveName: (note: Note) => string;
+    filterText: string;
+    onFilterText: (text: string) => void;
+    tags: string[];
+    activeTag: string;
+    onTag: (tag: string) => void;
+    expanded: Set<number>;
+    onToggle: (id: number) => void;
+    onCreate: (parentId: number | null) => void;
+}
+
+function PageTree(props: TreeProps) {
+    const { pages, loaded, filterText, onFilterText, tags, activeTag, onTag, onCreate } = props;
+    const filtering = filterText.trim() || activeTag;
+    const pinned = [...pages.values()].filter((n) => n.is_pinned).sort((a, b) => titleOf(a).localeCompare(titleOf(b)));
+
+    let label = 'Pages';
+    let rows: ReactNode;
+    if (!loaded) {
+        rows = ['70%', '55%', '62%'].map((w) => (
+            <li key={w} className="sk-tree" aria-hidden="true"><span className="sk round" /><span className="sk" style={{ '--w': w } as CSSProperties} /></li>
+        ));
+    } else if (filtering) {
+        const q = filterText.trim().toLowerCase();
+        const results = [...pages.values()]
+            .filter((n) => !activeTag || (n.tags ?? []).includes(activeTag))
+            .filter((n) => !q || titleOf(n).toLowerCase().includes(q) || (n.body || '').toLowerCase().includes(q))
+            .sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''));
+        label = results.length + (results.length === 1 ? ' result' : ' results');
+        rows = results.length ? results.map((n) => <TreeRow key={n.id} note={n} depth={0} withChildren={false} {...props} />)
+            : <li className="tree-empty">No pages match.</li>;
+    } else {
+        const roots = childrenOf(pages, null);
+        rows = roots.length ? roots.map((n) => <TreeRow key={n.id} note={n} depth={0} withChildren {...props} />)
+            : <li className="tree-empty">No pages yet.</li>;
+    }
+
+    return (
+        <>
+            <div className="sb-search">
+                <input type="search" placeholder="Search pages…" aria-label="Search pages" value={filterText} onChange={(e) => onFilterText(e.target.value)} />
+            </div>
+
+            {tags.length > 0 && (
+                <div className="chips sb-tags" aria-label="Filter by tag">
+                    {['', ...tags].map((tag) => (
+                        <button key={tag || '*'} type="button" className={'chip' + (tag === activeTag ? ' active' : '')} onClick={() => onTag(tag)}>
+                            {tag ? '#' + tag : 'All'}
+                        </button>
+                    ))}
+                </div>
+            )}
+
+            {pinned.length > 0 && !filtering && (
+                <div className="sb-section">
+                    <div className="sb-label">Pinned</div>
+                    <ul className="tree">
+                        {pinned.map((n) => <TreeRow key={n.id} note={n} depth={0} withChildren={false} {...props} />)}
+                    </ul>
+                </div>
+            )}
+
+            <div className="sb-section">
+                <div className="sb-label">
+                    <span>{label}</span>
+                    <button type="button" className="icon-btn" title="New page" aria-label="New page" onClick={() => onCreate(null)}>＋</button>
+                </div>
+                <ul className="tree" aria-label="Pages">{rows}</ul>
+                <button type="button" className="tree-add" onClick={() => onCreate(null)}>＋ New page</button>
+            </div>
+        </>
+    );
+}
+
+function TreeRow({ note, depth, withChildren, ...props }: TreeProps & { note: Note; depth: number; withChildren: boolean }) {
+    const { pages, currentId, liveName, expanded, onToggle, onCreate } = props;
+    const navigate = useNavigate();
+    const kids = withChildren ? childrenOf(pages, note.id) : [];
+    const open = expanded.has(note.id);
+    const name = liveName(note);
+
+    return (
+        <li>
+            <div className={'tree-row' + (note.id === currentId ? ' active' : '')} style={{ '--depth': depth } as CSSProperties} title={name}
+                onClick={() => navigate('/notes/' + note.id)}>
+                <button type="button" className={'tree-caret' + (open ? ' open' : '') + (kids.length || !withChildren ? '' : ' leaf')}
+                    aria-label={open ? 'Collapse' : 'Expand'} aria-expanded={open} hidden={!withChildren}
+                    onClick={(e) => { e.stopPropagation(); onToggle(note.id); }}>▸</button>
+                <span className="tree-icon">{iconOf(note)}</span>
+                <span className="tree-title">{name}</span>
+                <button type="button" className="tree-act" title="Add a page inside" aria-label="Add a page inside"
+                    onClick={(e) => { e.stopPropagation(); onCreate(note.id); }}>＋</button>
+            </div>
+            {withChildren && open && (kids.length
+                ? <ul>{kids.map((k) => <TreeRow key={k.id} note={k} depth={depth + 1} withChildren {...props} />)}</ul>
+                : <div className="tree-empty" style={{ '--depth': depth + 1 } as CSSProperties}>No pages inside</div>)}
+        </li>
+    );
+}
+
+function MoveTargets({ pages, current, query, onMove }: { pages: Pages; current: Note; query: string; onMove: (parentId: number | null) => void }) {
+    const blocked = new Set([current.id, ...descendantIds(pages, current.id)]);
+    const q = query.trim().toLowerCase();
+    const options = [...pages.values()]
+        .filter((n) => !blocked.has(n.id) && (!q || titleOf(n).toLowerCase().includes(q)))
+        .sort((a, b) => titleOf(a).localeCompare(titleOf(b)));
+
+    return (
+        <>
+            {current.parent_id !== null && <button type="button" onClick={() => onMove(null)}>🏠 Top level (no parent)</button>}
+            {options.length ? options.map((n) => (
+                <button key={n.id} type="button" className={n.id === current.parent_id ? 'current' : ''} onClick={() => onMove(n.id)}>
+                    {iconOf(n)} {titleOf(n)}
+                </button>
+            )) : <div className="menu-empty">No other pages</div>}
+        </>
+    );
+}
