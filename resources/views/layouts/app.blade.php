@@ -6,6 +6,7 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'NoteIt') · NoteIt</title>
     <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
+    @include('partials.theme')
     <link rel="stylesheet" href="{{ asset('css/noteit.css') }}">
 </head>
 <body class="app">
@@ -29,6 +30,7 @@
         <div class="sb-foot">
             <span class="avatar" aria-hidden="true">{{ mb_strtoupper(mb_substr(auth()->user()->name, 0, 1)) }}</span>
             <span class="sb-user" title="{{ auth()->user()->email }}">{{ auth()->user()->name }}</span>
+            <button id="theme-toggle" type="button" class="icon-btn" aria-label="Theme">🖥️</button>
             <form method="POST" action="{{ route('logout') }}">
                 @csrf
                 <button type="submit" class="btn small ghost">Log out</button>

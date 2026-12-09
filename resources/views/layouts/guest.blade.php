@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>@yield('title', 'NoteIt') · NoteIt</title>
     <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
+    @include('partials.theme')
     <link rel="stylesheet" href="{{ asset('css/noteit.css') }}">
 </head>
 <body class="guest">
