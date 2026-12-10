@@ -1150,6 +1150,7 @@ body.cal-dragging, body.cal-dragging * { cursor: grabbing !important; user-selec
 .week-ev span { opacity: .8; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .week-ev.short { flex-direction: row; align-items: center; gap: .3rem; padding-top: 0; padding-bottom: 0; }
 .week-ev.short span { font-size: .7rem; }
+.week-ev.short strong { font-size: .72rem; }
 /* overlapping events: a thin page-coloured edge keeps them apart; hover brings one to the front at a readable width */
 .week-ev.stacked { background: linear-gradient(var(--c-bg), var(--c-bg)) var(--panel); box-shadow: inset 3px 0 0 var(--c-solid), 0 0 0 1px var(--panel); }
 .week-ev.stacked.clash { box-shadow: inset 3px 0 0 var(--danger), 0 0 0 1px var(--panel); }

@@ -671,7 +671,8 @@ export function Calendar() {
                 onPointerDown={interactive ? (e) => startDrag(e, o) : undefined}
                 onClick={interactive ? (e) => openOccurrence(e, o) : undefined}>
                 <strong>{clash ? '⚠ ' : ''}{o.title}{o.is_recurring ? ' ↻' : ''}</strong>
-                <span>{label}</span>
+                {/* short blocks keep the whole width for the name; the time is in the tooltip (and shown while dragging) */}
+                {(!short || !interactive) && <span>{label}</span>}
                 <span className="resize" aria-hidden="true" />
             </button>
         );
@@ -797,7 +798,7 @@ export function Calendar() {
                                                 o, key: occKey(o), clash: clashKeys.has(occKey(o)), dragging: drag?.key === occKey(o),
                                                 style: { top, height: shownHeight - 2, ...cascade(col, cols) },
                                                 stacked: cols > 1,
-                                                label: fmtTime(o.start) + (shownHeight < 40 ? '' : ' – ' + (resizing ? clock(drag!.endMin!) : fmtTime(o.end))),
+                                                label: resizing ? fmtTime(o.start) + ' – ' + clock(drag!.endMin!) : fmtShortTime(o.start) + ' – ' + fmtShortTime(o.end),
                                                 interactive: true,
                                             })
                                         );
