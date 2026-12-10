@@ -16,6 +16,7 @@ import { useShortcuts } from '../lib/shortcuts';
 import type { CalendarEvent, CalendarWindow, Item, Occurrence, Page, Todo } from '../lib/types';
 import { EventDialog, type EventDraft } from './EventDialog';
 import { EventPeek } from './EventPeek';
+import { QuickAdd } from './QuickAdd';
 import { useDocumentTitle } from '../lib/useDocumentTitle';
 import { ChevronLeft, ChevronRight, CircleHelp, EyeOff, Keyboard, MousePointerClick, Move, MoveVertical, Plus, Repeat, TriangleAlert } from '../components/icons';
 import { TodoMark } from '../components/Bits';
@@ -68,6 +69,11 @@ function swallowNextClick(): void {
     };
     window.addEventListener('click', swallow, { capture: true, once: true });
     window.setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 0);
+}
+
+/** Something a popover can be placed next to: a point on the screen (where the user clicked). */
+function pointAnchor(x: number, y: number): HTMLElement {
+    return { getBoundingClientRect: () => new DOMRect(x, y, 0, 0), contains: () => false } as unknown as HTMLElement;
 }
 
 const shiftMs = (iso: string, by: number) => new Date(ms(iso) + by).toISOString();
@@ -165,6 +171,7 @@ export function Calendar() {
     const [draft, setDraft] = useState<EventDraft | null>(null);
     const [clashAnchor, setClashAnchor] = useState<HTMLButtonElement | null>(null);
     const [peek, setPeek] = useState<{ o: Occurrence; anchor: HTMLElement } | null>(null);
+    const [quick, setQuick] = useState<{ start: Date; end: Date; anchor: HTMLElement } | null>(null);
     const [listPick, setListPick] = useState<Occurrence | null>(null); // the event shown beside the list
     const [moreDay, setMoreDay] = useState<{ key: string; anchor: HTMLElement } | null>(null);
     const [drag, setDrag] = useState<DragView | null>(null);
@@ -182,7 +189,7 @@ export function Calendar() {
     const agendaRef = useRef<HTMLDivElement>(null);
     const scrolledWeek = useRef(false);
 
-    if (select && !select.live && !draft) setSelect(null);
+    if (select && !select.live && !draft && !quick) setSelect(null);
 
     const { from, to } = rangeFor(view, focus);
     const fromIso = from.toISOString();
@@ -275,6 +282,13 @@ export function Calendar() {
         const start = new Date(date.getFullYear(), date.getMonth(), date.getDate(), hour, minute);
         setDraft({ event: null, start, end: new Date(start.getTime() + 60 * 60 * 1000) });
     }, []);
+
+    /** The quick-add box next to what was clicked; a one-hour slot unless a range is given. */
+    function quickAt(anchor: HTMLElement, date: Date, hour = 9, minute = 0, length = 60) {
+        setPeek(null);
+        const start = new Date(date.getFullYear(), date.getMonth(), date.getDate(), hour, minute);
+        setQuick({ start, end: new Date(start.getTime() + length * 60000), anchor });
+    }
 
     const editEvent = useCallback(async (id: number) => {
         try {
@@ -450,7 +464,7 @@ export function Calendar() {
             setDrag({ key, x: event.clientX, y: event.clientY, width: d.width, day: col.dataset.col!, minutes: minutesAt(col, event.clientY - d.grabOffset + 4) });
         };
 
-        const endSelect = (cancel: boolean) => {
+        const endSelect = (cancel: boolean, x = 0, y = 0) => {
             const sel = selectStart.current;
             selectStart.current = null;
             document.body.classList.remove('cal-dragging');
@@ -464,17 +478,18 @@ export function Calendar() {
             const end = parseDayKey(sel.day)!;
             start.setMinutes(sel.from);
             end.setMinutes(sel.to);
-            setSelect({ day: sel.day, from: sel.from, to: sel.to, live: false }); // stays until the dialog closes
-            setDraft({ event: null, start, end });
+            setSelect({ day: sel.day, from: sel.from, to: sel.to, live: false }); // stays until the box closes
+            setPeek(null);
+            setQuick({ start, end, anchor: pointAnchor(x, y) });
         };
         // a drag cancelled with Escape: the button is still down, and letting go must not count as a click
         let cancelledDrag = false;
-        const onUp = () => {
+        const onUp = (event: PointerEvent) => {
             if (cancelledDrag) {
                 cancelledDrag = false;
                 swallowNextClick();
             }
-            if (selectStart.current) endSelect(false);
+            if (selectStart.current) endSelect(false, event.clientX, event.clientY);
             else latest.current.finish(false);
         };
         const onKey = (event: KeyboardEvent) => {
@@ -724,13 +739,13 @@ export function Calendar() {
                             (date.getDay() === 0 || date.getDay() === 6) && 'weekend', (drag?.day === key || todoOver?.day === key) && 'drop'].filter(Boolean).join(' ');
                         const label = date.getDate() === 1 ? date.toLocaleDateString([], { month: 'short', day: 'numeric' }) : date.getDate();
                         return (
-                            <div key={key} className={classes} data-day={key} {...todoTarget(key)} onClick={() => {
-                                if (narrow) openDayInList(key); else newEventAt(date);
+                            <div key={key} className={classes} data-day={key} {...todoTarget(key)} onClick={(e) => {
+                                if (narrow) openDayInList(key); else quickAt(e.currentTarget, date);
                             }}>
                                 <div className="day-top">
                                     <span className="num">{label}</span>
                                     <button type="button" className="day-add" aria-label={'Add event on ' + key}
-                                        onClick={(e) => { e.stopPropagation(); newEventAt(date); }}><Plus /></button>
+                                        onClick={(e) => { e.stopPropagation(); quickAt(e.currentTarget, date); }}><Plus /></button>
                                 </div>
                                 {chips.slice(0, MAX_PER_DAY)}
                                 {chips.length > MAX_PER_DAY && (
@@ -761,7 +776,7 @@ export function Calendar() {
                         const key = dayKey(d);
                         return (
                             <button key={key} type="button" className={'week-day' + (key === todayKey ? ' today' : '') + (key === highlight ? ' focus' : '')}
-                                onClick={() => newEventAt(d)}>
+                                onClick={(e) => quickAt(e.currentTarget, d)}>
                                 <span className="wd">{d.toLocaleDateString([], { weekday: 'short' })}</span><span className="num">{d.getDate()}</span>
                             </button>
                         );
@@ -804,8 +819,9 @@ export function Calendar() {
                                     {...todoTarget(key, true)}
                                     onClick={(e) => {
                                         if (e.target !== e.currentTarget) return;
-                                        const minutes = Math.floor((e.nativeEvent.offsetY / HOUR_PX) * 60 / 30) * 30; // snap to 30 minutes
-                                        newEventAt(d, Math.floor(minutes / 60), minutes % 60);
+                                        const minutes = Math.min(23 * 60, Math.floor((e.nativeEvent.offsetY / HOUR_PX) * 60 / 30) * 30); // snap to 30 minutes
+                                        quickAt(pointAnchor(e.clientX, e.clientY), d, Math.floor(minutes / 60), minutes % 60);
+                                        setSelect({ day: key, from: minutes, to: minutes + 60, live: false }); // shows the slot while the box is open
                                     }}>
                                     {layoutDay(items).map(({ o, top, height, col, cols }) => {
                                         const resizing = drag?.key === occKey(o) && drag.endMin !== undefined;
@@ -912,7 +928,7 @@ export function Calendar() {
                         <section key={key} className={'agenda-group' + (key === todayKey ? ' today' : '') + (key === highlight ? ' focus' : '')} data-day={key}>
                             <header className="agenda-head">
                                 <span>{label}{label !== full && <> <span className="muted">· {full}</span></>}</span>
-                                <button type="button" className="day-add" aria-label={'Add event on ' + full} onClick={() => newEventAt(date)}><Plus /></button>
+                                <button type="button" className="day-add" aria-label={'Add event on ' + full} onClick={(e) => quickAt(e.currentTarget, date)}><Plus /></button>
                             </header>
                             <ul>
                                 {[
@@ -1086,6 +1102,14 @@ export function Calendar() {
                 onDelete={deleteEvent}
             />
             </section>
+
+            {quick && (
+                <Popover anchor={quick.anchor} className="qadd-pop" role="dialog" onClose={() => setQuick(null)}>
+                    <QuickAdd start={quick.start} end={quick.end}
+                        onSaved={() => { setQuick(null); toast('Event added'); reload(); }}
+                        onMore={(title) => { setQuick(null); setDraft({ event: null, start: quick.start, end: quick.end, title }); }} />
+                </Popover>
+            )}
 
             {peek && (
                 <Popover anchor={peek.anchor} className="evpeek-pop" role="dialog" onClose={() => setPeek(null)}>
