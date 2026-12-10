@@ -55,4 +55,8 @@ export {
     Type,
     WifiOff,
     X,
+    CircleHelp,
+    MousePointerClick,
+    Move,
+    MoveVertical,
 } from 'lucide-react';

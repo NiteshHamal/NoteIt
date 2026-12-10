@@ -16,7 +16,7 @@ import { useShortcuts } from '../lib/shortcuts';
 import type { CalendarEvent, CalendarWindow, Item, Occurrence, Page, Todo } from '../lib/types';
 import { EventDialog, type EventDraft } from './EventDialog';
 import { useDocumentTitle } from '../lib/useDocumentTitle';
-import { ChevronLeft, ChevronRight, EyeOff, Plus, Repeat, TriangleAlert } from '../components/icons';
+import { ChevronLeft, ChevronRight, CircleHelp, EyeOff, Keyboard, MousePointerClick, Move, MoveVertical, Plus, Repeat, TriangleAlert } from '../components/icons';
 import { TodoMark } from '../components/Bits';
 import { Popover } from '../components/Popover';
 
@@ -144,7 +144,7 @@ interface DragView {
 
 export function Calendar() {
     useDocumentTitle('Calendar');
-    const { toast, undoable } = useUi();
+    const { toast, undoable, setShortcutsOpen } = useUi();
     const [params, setParams] = useSearchParams();
     const narrow = useMediaQuery('(max-width: 700px)');
 
@@ -328,7 +328,8 @@ export function Calendar() {
         { keys: 'Drag', label: 'Move an event (in week view, drag its bottom edge to change its length)', run: null, group: 'Calendar, with the mouse' },
     ]);
 
-    // The how-to line shows until it is dismissed once; after that it lives in the ? sheet.
+    // The "how to" card behind the ? button: marked with a dot until it has been opened once.
+    const [helpAnchor, setHelpAnchor] = useState<HTMLElement | null>(null);
     const [tipSeen, setTipSeen] = useState(() => {
         try { return localStorage.getItem(TIP_KEY) === '1'; } catch { return true; }
     });
@@ -987,6 +988,11 @@ export function Calendar() {
                             </button>
                         ))}
                     </div>
+                    <button type="button" className={'icon-btn cal-help' + (tipSeen ? '' : ' fresh')} aria-label="How to use the calendar" aria-haspopup="dialog"
+                        aria-expanded={!!helpAnchor} title="How to use the calendar"
+                        onClick={(e) => { setHelpAnchor(helpAnchor ? null : e.currentTarget); dismissTip(); }}>
+                        <CircleHelp />
+                    </button>
                     <button type="button" className="btn primary small cal-new-top" onClick={newEvent}><Plus /> New event</button>
                 </div>
             </header>
@@ -995,12 +1001,20 @@ export function Calendar() {
 
             {view === 'month' ? renderMonth() : view === 'week' ? renderWeek() : renderAgenda()}
 
-            {!tipSeen && (
-                <p className="cal-hint muted small">
-                    Tip: click a day or a time slot to add an event (in week view, drag over the hours you want), drag an event to move it; <TodoMark /> is a to-do due that day (drag it to change the day).
-                    Press <kbd className="kbd">?</kbd> to see this again.{' '}
-                    <button type="button" className="link-btn" onClick={dismissTip}>Got it</button>
-                </p>
+            {helpAnchor && (
+                <Popover anchor={helpAnchor} align="right" className="help-pop" role="dialog" onClose={() => setHelpAnchor(null)}>
+                    <div className="help-title">Getting around the calendar</div>
+                    <ul className="help-list">
+                        <li><span className="help-ico"><MousePointerClick /></span><span><strong>Click</strong> a day or a time to add an event there.</span></li>
+                        <li><span className="help-ico"><MoveVertical /></span><span>In week view, <strong>drag over the hours</strong> you want to make an event that long.</span></li>
+                        <li><span className="help-ico"><Move /></span><span><strong>Drag an event</strong> to move it; drag its bottom edge to change its length.</span></li>
+                        <li><span className="help-ico"><TodoMark /></span><span><strong>Drag a to-do</strong> onto a day or a time to set when it is due.</span></li>
+                        <li><span className="help-ico"><Repeat /></span><span><strong>Repeating</strong> hides events like a daily standup (or press <kbd className="kbd">R</kbd>).</span></li>
+                    </ul>
+                    <button type="button" className="help-keys" onClick={() => { setHelpAnchor(null); setShortcutsOpen(true); }}>
+                        <Keyboard /> All keyboard shortcuts <kbd className="kbd">?</kbd>
+                    </button>
+                </Popover>
             )}
 
             {ghost && drag && (
