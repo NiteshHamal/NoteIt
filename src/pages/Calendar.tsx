@@ -158,6 +158,7 @@ export function Calendar() {
     const [hidden, setHidden] = useState<Set<number>>(new Set());
     const [draft, setDraft] = useState<EventDraft | null>(null);
     const [clashAnchor, setClashAnchor] = useState<HTMLButtonElement | null>(null);
+    const [moreDay, setMoreDay] = useState<{ key: string; anchor: HTMLElement } | null>(null);
     const [drag, setDrag] = useState<DragView | null>(null);
     const [, setTick] = useState(0);
 
@@ -485,10 +486,11 @@ export function Calendar() {
         return (
             <button key={occKey(o)} type="button" className={`ev c-${colorFor(o.event_id)}${o.is_recurring ? ' rec' : ''}${clash ? ' clash' : ''}${drag?.key === occKey(o) ? ' dragging' : ''}`}
                 title={chipTitle(o)} onPointerDown={(e) => startDrag(e, o)} onClick={(e) => openOccurrence(e, o)}>
+                <span className="ev-dot" aria-hidden="true" />
                 <span className="ev-name">{o.title}</span>
                 {o.is_recurring && <span className="ev-rec" aria-label="repeats">↻</span>}
+                {clash && <span className="ev-warn" aria-label="overlaps another event"><TriangleAlert /></span>}
                 <span className="ev-time">{fmtShortTime(o.start)}</span>
-                {clash && <span className="ev-warn">⚠</span>}
             </button>
         );
     };
@@ -524,7 +526,7 @@ export function Calendar() {
         const start = rangeFor('month', focus).from;
         return (
             <div className="cal-month">
-                <div className="cal-weekdays">{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => <span key={d}>{d}</span>)}</div>
+                <div className="cal-weekdays" aria-hidden="true">{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => <span key={d}>{d}</span>)}</div>
                 <div className="cal-grid">
                     {[...Array(42)].map((_, i) => {
                         const date = addDays(start, i);
@@ -542,12 +544,13 @@ export function Calendar() {
                                 <div className="day-top">
                                     <span className="num">{label}</span>
                                     <button type="button" className="day-add" aria-label={'Add event on ' + key}
-                                        onClick={(e) => { e.stopPropagation(); newEventAt(date); }}>＋</button>
+                                        onClick={(e) => { e.stopPropagation(); newEventAt(date); }}><Plus /></button>
                                 </div>
                                 {chips.slice(0, MAX_PER_DAY)}
                                 {chips.length > MAX_PER_DAY && (
-                                    <button type="button" className="ev-more" onClick={(e) => { e.stopPropagation(); setView('week', date); }}>
-                                        {chips.length - MAX_PER_DAY} more
+                                    <button type="button" className="ev-more" aria-haspopup="dialog"
+                                        onClick={(e) => { e.stopPropagation(); if (narrow) openDayInList(key); else setMoreDay({ key, anchor: e.currentTarget }); }}>
+                                        +{chips.length - MAX_PER_DAY} more
                                     </button>
                                 )}
                             </div>
@@ -579,7 +582,7 @@ export function Calendar() {
                     })}
                 </div>
                 <div className="week-allday">
-                    <span className="gutter muted small">to-dos</span>
+                    <span className="gutter"><TodoMark /><span className="sr-only">To-dos due</span></span>
                     {days.map((d) => <div key={dayKey(d)} className="allday-cell">{(byDay[dayKey(d)]?.todos ?? []).map(todoChip)}</div>)}
                 </div>
                 <div ref={weekScroll} className="week-scroll">
@@ -604,7 +607,7 @@ export function Calendar() {
                                     return { o, top: ((s - dayStart) / 3600000) * HOUR_PX, height: Math.max(((e - s) / 3600000) * HOUR_PX, 20) };
                                 });
                             return (
-                                <div key={key} className={'week-col' + (key === todayKey ? ' today' : '')} data-col={key} style={{ height: 24 * HOUR_PX }}
+                                <div key={key} className={'week-col' + (key === todayKey ? ' today' : '') + (d.getDay() === 0 || d.getDay() === 6 ? ' weekend' : '')} data-col={key} style={{ height: 24 * HOUR_PX }}
                                     onClick={(e) => {
                                         if (e.target !== e.currentTarget) return;
                                         const minutes = Math.floor((e.nativeEvent.offsetY / HOUR_PX) * 60 / 30) * 30; // snap to 30 minutes
@@ -703,7 +706,7 @@ export function Calendar() {
                         <section key={key} className={'agenda-group' + (key === todayKey ? ' today' : '') + (key === highlight ? ' focus' : '')} data-day={key}>
                             <header className="agenda-head">
                                 <span>{label}{label !== full && <> <span className="muted">· {full}</span></>}</span>
-                                <button type="button" className="day-add" aria-label={'Add event on ' + full} onClick={() => newEventAt(date)}>＋</button>
+                                <button type="button" className="day-add" aria-label={'Add event on ' + full} onClick={() => newEventAt(date)}><Plus /></button>
                             </header>
                             <ul>
                                 {[
@@ -719,12 +722,25 @@ export function Calendar() {
     }
 
     const conflicts = data.conflicts;
+    const busyDays = new Set(Object.keys(byDay));
     const ghost = view === 'month' && drag ? data.events.find((o) => occKey(o) === drag.key) : undefined;
 
     return (
-        <>
+        <div className="cal-shell">
+            <aside className="cal-side" aria-label="Calendar navigation">
+                <button type="button" className="btn primary cal-create" onClick={newEvent}><Plus /> New event</button>
+                <MiniMonth focus={focus} view={view} todayKey={todayKey} busy={busyDays}
+                    onPick={(date) => { setFocus(date); setHighlight(dayKey(date)); }} />
+            </aside>
+
+            <section className="cal-main">
             <header className="cal-top">
-                <div className="cal-title-row">
+                <div className="cal-nav">
+                    <button type="button" className="btn small" onClick={goToday}>Today</button>
+                    <div className="cal-arrows">
+                        <button type="button" className="icon-btn" aria-label={view === 'week' ? 'Previous week' : 'Previous month'} onClick={() => step(-1)}><ChevronLeft /></button>
+                        <button type="button" className="icon-btn" aria-label={view === 'week' ? 'Next week' : 'Next month'} onClick={() => step(1)}><ChevronRight /></button>
+                    </div>
                     <h1 className="cal-title">{title}</h1>
                     {conflicts.length > 0 && (
                         <button type="button" className="clash-chip" aria-haspopup="true" aria-expanded={!!clashAnchor}
@@ -747,9 +763,6 @@ export function Calendar() {
                     </Popover>
                 )}
                 <div className="cal-controls">
-                    <button type="button" className="btn small" onClick={goToday}>Today</button>
-                    <button type="button" className="icon-btn nav-btn" aria-label="Previous" onClick={() => step(-1)}><ChevronLeft /></button>
-                    <button type="button" className="icon-btn nav-btn" aria-label="Next" onClick={() => step(1)}><ChevronRight /></button>
                     <div className="seg" role="group" aria-label="View">
                         {VIEWS.map((v) => (
                             <button key={v} type="button" className={'seg-btn' + (view === v ? ' active' : '')} aria-pressed={view === v}
@@ -758,7 +771,7 @@ export function Calendar() {
                             </button>
                         ))}
                     </div>
-                    <button type="button" className="btn primary small" onClick={newEvent}><Plus /> New event</button>
+                    <button type="button" className="btn primary small cal-new-top" onClick={newEvent}><Plus /> New event</button>
                 </div>
             </header>
 
@@ -790,6 +803,69 @@ export function Calendar() {
                 }}
                 onDelete={deleteEvent}
             />
-        </>
+            </section>
+
+            {moreDay && (() => {
+                const date = parseDayKey(moreDay.key)!;
+                const entry = byDay[moreDay.key] ?? { events: [], todos: [] };
+                return (
+                    <Popover anchor={moreDay.anchor} className="day-pop" role="dialog" onClose={() => setMoreDay(null)}>
+                        <div className="day-pop-head">
+                            <span className="day-pop-wd">{date.toLocaleDateString([], { weekday: 'short' })}</span>
+                            <span className={'day-pop-num' + (moreDay.key === todayKey ? ' today' : '')}>{date.getDate()}</span>
+                        </div>
+                        <div className="day-pop-list" onClick={() => setMoreDay(null)}>
+                            {[
+                                ...entry.events.map((o) => ({ at: o.start, el: eventChip(o) })),
+                                ...entry.todos.map((t) => ({ at: t.due_at!, el: todoChip(t) })),
+                            ].sort((x, y) => ms(x.at) - ms(y.at)).map((row) => row.el)}
+                        </div>
+                    </Popover>
+                );
+            })()}
+        </div>
+    );
+}
+
+/** The small month in the calendar sidebar: jump to a day; dots mark days with something on. */
+function MiniMonth({ focus, view, todayKey, busy, onPick }: {
+    focus: Date; view: View; todayKey: string; busy: Set<string>; onPick: (date: Date) => void;
+}) {
+    const [shown, setShown] = useState(() => new Date(focus.getFullYear(), focus.getMonth(), 1));
+    // follow the big calendar when it moves to another month
+    const focusMonth = focus.getFullYear() * 12 + focus.getMonth();
+    const [lastFocusMonth, setLastFocusMonth] = useState(focusMonth);
+    if (focusMonth !== lastFocusMonth) {
+        setLastFocusMonth(focusMonth);
+        setShown(new Date(focus.getFullYear(), focus.getMonth(), 1));
+    }
+    const start = weekStart(shown);
+    const selectedWeek = dayKey(weekStart(focus));
+    // in week view the shown week is shaded; month and list views only mark the focused day
+    const isSelected = (date: Date) => view === 'week' && dayKey(weekStart(date)) === selectedWeek;
+
+    return (
+        <div className="mini-month">
+            <div className="mini-head">
+                <span className="mini-title">{shown.toLocaleDateString([], { month: 'long', year: 'numeric' })}</span>
+                <button type="button" className="icon-btn" aria-label="Previous month" onClick={() => setShown(new Date(shown.getFullYear(), shown.getMonth() - 1, 1))}><ChevronLeft /></button>
+                <button type="button" className="icon-btn" aria-label="Next month" onClick={() => setShown(new Date(shown.getFullYear(), shown.getMonth() + 1, 1))}><ChevronRight /></button>
+            </div>
+            <div className="mini-grid" role="group" aria-label={shown.toLocaleDateString([], { month: 'long', year: 'numeric' })}>
+                {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => <span key={i} className="mini-wd" aria-hidden="true">{d}</span>)}
+                {[...Array(42)].map((_, i) => {
+                    const date = addDays(start, i);
+                    const key = dayKey(date);
+                    const classes = ['mini-day', date.getMonth() !== shown.getMonth() && 'other', key === todayKey && 'today',
+                        isSelected(date) && 'selected', key === dayKey(focus) && 'focus', busy.has(key) && 'busy'].filter(Boolean).join(' ');
+                    return (
+                        <button key={key} type="button" className={classes} aria-label={date.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}
+                            aria-current={key === todayKey ? 'date' : undefined} onClick={() => onPick(date)}>
+                            {date.getDate()}
+                        </button>
+                    );
+                })}
+            </div>
+        </div>
     );
 }
