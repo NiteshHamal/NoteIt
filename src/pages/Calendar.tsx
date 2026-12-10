@@ -16,7 +16,7 @@ import { useShortcuts } from '../lib/shortcuts';
 import type { CalendarEvent, CalendarWindow, Item, Occurrence, Page, Todo } from '../lib/types';
 import { EventDialog, type EventDraft } from './EventDialog';
 import { useDocumentTitle } from '../lib/useDocumentTitle';
-import { ChevronLeft, ChevronRight, Plus, TriangleAlert } from '../components/icons';
+import { ChevronLeft, ChevronRight, EyeOff, Plus, Repeat, TriangleAlert } from '../components/icons';
 import { TodoMark } from '../components/Bits';
 import { Popover } from '../components/Popover';
 
@@ -25,6 +25,7 @@ const HOUR_PX = 48;
 const SNAP_MIN = 15;
 const VIEW_KEY = 'noteit.calView';
 const TIP_KEY = 'noteit.calTipSeen';
+const REPEATS_KEY = 'noteit.calHideRepeats';
 const VIEWS = ['month', 'week', 'agenda'] as const;
 type View = typeof VIEWS[number];
 
@@ -158,6 +159,7 @@ export function Calendar() {
     const [error, setError] = useState('');
     const [reloads, setReloads] = useState(0);
     const [hidden, setHidden] = useState<Set<number>>(new Set());
+    const [hideRepeats, setHideRepeats] = useState(() => localStorage.getItem(REPEATS_KEY) === '1');
     const [draft, setDraft] = useState<EventDraft | null>(null);
     const [clashAnchor, setClashAnchor] = useState<HTMLButtonElement | null>(null);
     const [moreDay, setMoreDay] = useState<{ key: string; anchor: HTMLElement } | null>(null);
@@ -222,13 +224,20 @@ export function Calendar() {
     }, []);
 
     const data = useMemo(() => {
-        const visible = (id: number) => !hidden.has(id);
+        const visible = (o: Occurrence) => !hidden.has(o.event_id) && !(hideRepeats && o.is_recurring);
         return {
             ...loaded,
-            events: loaded.events.filter((o) => visible(o.event_id)),
-            conflicts: loaded.conflicts.filter((c) => visible(c.first.event_id) && visible(c.second.event_id)),
+            events: loaded.events.filter(visible),
+            conflicts: loaded.conflicts.filter((c) => visible(c.first) && visible(c.second)),
         };
-    }, [loaded, hidden]);
+    }, [loaded, hidden, hideRepeats]);
+    const repeatCount = useMemo(() => new Set(loaded.events.filter((o) => o.is_recurring).map((o) => o.event_id)).size, [loaded]);
+
+    function toggleRepeats() {
+        const next = !hideRepeats;
+        setHideRepeats(next);
+        try { localStorage.setItem(REPEATS_KEY, next ? '1' : '0'); } catch { /* private mode */ }
+    }
     const clashKeys = useMemo(() => new Set(data.conflicts.flatMap((c) => [occKey(c.first), occKey(c.second)])), [data]);
     const byDay = useMemo(() => {
         const days: Record<string, { events: Occurrence[]; todos: Todo[] }> = {};
@@ -313,6 +322,7 @@ export function Calendar() {
         { keys: 'm', label: 'Month view', run: () => setView('month'), group: 'Calendar' },
         { keys: 'w', label: 'Week view', run: () => setView('week'), group: 'Calendar' },
         { keys: 'l', label: 'List view', run: () => setView('agenda'), group: 'Calendar' },
+        { keys: 'r', label: 'Show / hide repeating events', run: toggleRepeats, group: 'Calendar' },
         { keys: 'Escape', label: 'Cancel a drag', run: null, group: 'Calendar' },
         { keys: 'Click', label: 'Add an event on a day or a time slot', run: null, group: 'Calendar, with the mouse' },
         { keys: 'Drag', label: 'Move an event (in week view, drag its bottom edge to change its length)', run: null, group: 'Calendar, with the mouse' },
@@ -962,6 +972,12 @@ export function Calendar() {
                     </Popover>
                 )}
                 <div className="cal-controls">
+                    {(repeatCount > 0 || hideRepeats) && (
+                        <button type="button" className={'btn small filter-btn' + (hideRepeats ? ' on' : '')} aria-pressed={hideRepeats} onClick={toggleRepeats}
+                            title={hideRepeats ? 'Show repeating events again' : 'Hide repeating events (like a daily standup) so one-off plans stand out'}>
+                            {hideRepeats ? <EyeOff /> : <Repeat />} {hideRepeats ? 'Repeating hidden' : 'Repeating'}
+                        </button>
+                    )}
                     <div className="seg" role="group" aria-label="View">
                         {VIEWS.map((v) => (
                             <button key={v} type="button" className={'seg-btn' + (view === v ? ' active' : '')} aria-pressed={view === v}
