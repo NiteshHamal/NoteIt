@@ -1056,8 +1056,24 @@ dialog::backdrop { background: rgba(15, 15, 15, .25); }
     .cal-hint { display: none; }
 }
 
+/* List view: the list and, on wide screens, a details pane beside it */
+.cal-listwrap { display: grid; grid-template-columns: minmax(0, 780px) minmax(280px, 360px); gap: 1.6rem; align-items: start; }
+@media (max-width: 1100px) { .cal-listwrap { grid-template-columns: minmax(0, 1fr); } }
+.cal-detail {
+    position: sticky; top: 1rem; border: 1px solid var(--line); border-radius: 12px; background: var(--panel);
+    padding: .55rem .6rem .9rem; box-shadow: 0 1px 2px rgba(15, 15, 15, .04);
+}
+.cal-detail.summary { padding: 1rem 1.1rem; }
+.cal-detail h2 { margin: 0 0 .8rem; font-size: 1rem; font-weight: 600; }
+.glance { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; margin: 0 0 .9rem; }
+.glance > div { background: var(--subtle); border: 1px solid var(--line); border-radius: 10px; padding: .55rem .65rem; }
+.glance dt { font-size: .72rem; color: var(--muted); font-weight: 500; }
+.glance dd { margin: .1rem 0 0; font-size: 1.35rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.glance > .warn dd { color: var(--danger); }
+.agenda-row.selected { background: var(--primary-soft); box-shadow: inset 3px 0 0 var(--primary); }
+
 /* List (agenda) view */
-.cal-agenda { display: flex; flex-direction: column; gap: .5rem; max-width: 780px; width: 100%; }
+.cal-agenda { display: flex; flex-direction: column; gap: .5rem; width: 100%; min-width: 0; }
 .agenda-group { border-radius: 10px; padding: .2rem 0 .35rem; scroll-margin-top: 4rem; }
 .agenda-group.focus { box-shadow: inset 3px 0 0 var(--primary); }
 .agenda-head {

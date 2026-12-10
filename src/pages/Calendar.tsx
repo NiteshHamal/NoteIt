@@ -148,6 +148,7 @@ export function Calendar() {
     const { toast, undoable, setShortcutsOpen } = useUi();
     const [params, setParams] = useSearchParams();
     const narrow = useMediaQuery('(max-width: 700px)');
+    const wide = useMediaQuery('(min-width: 1101px)'); // room for the details pane beside the list
 
     const [view, setViewState] = useState<View>(() => {
         const saved = localStorage.getItem(VIEW_KEY) as View | null;
@@ -164,6 +165,7 @@ export function Calendar() {
     const [draft, setDraft] = useState<EventDraft | null>(null);
     const [clashAnchor, setClashAnchor] = useState<HTMLButtonElement | null>(null);
     const [peek, setPeek] = useState<{ o: Occurrence; anchor: HTMLElement } | null>(null);
+    const [listPick, setListPick] = useState<Occurrence | null>(null); // the event shown beside the list
     const [moreDay, setMoreDay] = useState<{ key: string; anchor: HTMLElement } | null>(null);
     const [drag, setDrag] = useState<DragView | null>(null);
     const [unscheduled, setUnscheduled] = useState<Todo[]>([]);
@@ -350,6 +352,7 @@ export function Calendar() {
     function openOccurrence(event: ReactMouseEvent<HTMLElement>, o: Occurrence) {
         event.stopPropagation();
         if (narrow && view === 'month') openDayInList(dayKey(new Date(o.start)));
+        else if (view === 'agenda' && wide) setListPick(o);
         else setPeek(peek && occKey(peek.o) === occKey(o) ? null : { o, anchor: event.currentTarget });
     }
 
@@ -361,7 +364,7 @@ export function Calendar() {
     const peekActions = {
         onEdit: (event: CalendarEvent) => { setPeek(null); setDraft({ event }); },
         onDuplicate: (event: CalendarEvent) => { setPeek(null); setDraft({ event: null, copy: event }); },
-        onDelete: (event: CalendarEvent) => { setPeek(null); deleteEvent(event); },
+        onDelete: (event: CalendarEvent) => { setPeek(null); setListPick(null); deleteEvent(event); },
     };
 
     // ---- drag to move / resize ----------------------------------------------------------
@@ -853,7 +856,8 @@ export function Calendar() {
         const clash = clashKeys.has(occKey(o));
         return (
             <li key={occKey(o)}>
-                <button type="button" className={`agenda-row c-${colorFor(o.event_id)}${clash ? ' clash' : ''}`} onClick={(e) => openOccurrence(e, o)}>
+                <button type="button" className={`agenda-row c-${colorFor(o.event_id)}${clash ? ' clash' : ''}${listPick && occKey(listPick) === occKey(o) ? ' selected' : ''}`}
+                    aria-current={listPick && occKey(listPick) === occKey(o) ? 'true' : undefined} onClick={(e) => openOccurrence(e, o)}>
                     <span className="agenda-time">{fmtTime(o.start)}<small>{fmtTime(o.end)}</small></span>
                     <span className="dot" />
                     <span className="agenda-title">{o.title}{o.is_recurring && <> <span className="muted">↻</span></>}</span>
@@ -920,6 +924,35 @@ export function Calendar() {
                     );
                 })}
             </div>
+        );
+    }
+
+    /** Beside the list: the chosen event, or a short summary of the month. */
+    function renderListDetail() {
+        const pick = listPick && data.events.find((o) => occKey(o) === occKey(listPick));
+        if (pick) {
+            return (
+                <aside className="cal-detail" aria-label="Event details">
+                    <EventPeek key={occKey(pick)} occurrence={pick} clashesWith={clashesWith(pick)} {...peekActions} onClose={() => setListPick(null)} />
+                </aside>
+            );
+        }
+        const month = focus.toLocaleDateString([], { month: 'long' });
+        const todosDue = data.todos.filter((t) => !t.is_done).length;
+        const busiest = Object.entries(byDay).sort((a, b) => b[1].events.length - a[1].events.length)[0];
+        return (
+            <aside className="cal-detail summary" aria-label={month + ' at a glance'}>
+                <h2>{month} at a glance</h2>
+                <dl className="glance">
+                    <div><dt>Events</dt><dd>{data.events.length}</dd></div>
+                    <div><dt>To-dos due</dt><dd>{todosDue}</dd></div>
+                    <div className={data.conflicts.length ? 'warn' : ''}><dt>Clashes</dt><dd>{data.conflicts.length}</dd></div>
+                </dl>
+                {busiest && busiest[1].events.length > 1 && (
+                    <p className="muted small">Busiest day: <strong>{parseDayKey(busiest[0])!.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' })}</strong> with {busiest[1].events.length} events.</p>
+                )}
+                <p className="muted small">Pick an event in the list to see its details here.</p>
+            </aside>
         );
     }
 
@@ -1013,7 +1046,12 @@ export function Calendar() {
 
             {error && <p className="error">{error}</p>}
 
-            {view === 'month' ? renderMonth() : view === 'week' ? renderWeek() : renderAgenda()}
+            {view === 'month' ? renderMonth() : view === 'week' ? renderWeek() : (
+                <div className="cal-listwrap">
+                    {renderAgenda()}
+                    {wide && renderListDetail()}
+                </div>
+            )}
 
             {helpAnchor && (
                 <Popover anchor={helpAnchor} align="right" className="help-pop" role="dialog" onClose={() => setHelpAnchor(null)}>
