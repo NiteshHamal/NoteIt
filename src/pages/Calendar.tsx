@@ -18,7 +18,7 @@ import { EventDialog, type EventDraft } from './EventDialog';
 import { EventPeek } from './EventPeek';
 import { QuickAdd } from './QuickAdd';
 import { useDocumentTitle } from '../lib/useDocumentTitle';
-import { Check, ChevronLeft, ChevronRight, CircleHelp, Pencil, EyeOff, Keyboard, MousePointerClick, Move, MoveVertical, Plus, Repeat, TriangleAlert } from '../components/icons';
+import { CalendarPlus, Check, ChevronLeft, ChevronRight, CircleHelp, Pencil, EyeOff, Keyboard, MousePointerClick, Move, MoveVertical, Plus, Repeat, TriangleAlert } from '../components/icons';
 import { TodoMark } from '../components/Bits';
 import { Popover } from '../components/Popover';
 
@@ -1023,6 +1023,37 @@ export function Calendar() {
         );
     }
 
+    /** Month / week / day with nothing in it: a friendly note instead of a bare grid. */
+    function renderEmpty() {
+        if (loading || error || data.events.length || data.todos.length || drag || todoDrag || select) return null;
+        const filtered = loaded.events.some((o) => !hidden.has(o.event_id));
+        const showAll = () => {
+            if (hideRepeats) toggleRepeats();
+            setHiddenColors([]);
+            try { localStorage.setItem(HIDDEN_COLORS_KEY, '[]'); } catch { /* private mode */ }
+        };
+        return (
+            <div className="cal-empty" role="status">
+                <div className="cal-empty-card">
+                    <span className="cal-empty-icon" aria-hidden="true"><CalendarPlus /></span>
+                    {filtered ? (
+                        <>
+                            <strong>Everything here is hidden</strong>
+                            <span className="muted small">The Repeating or colour filters are hiding this {PERIOD[view]}’s events.</span>
+                            <button type="button" className="btn small" onClick={showAll}>Show everything</button>
+                        </>
+                    ) : (
+                        <>
+                            <strong>Nothing planned this {PERIOD[view]}</strong>
+                            <span className="muted small">Click any {view === 'month' ? 'day' : 'time'} to add something{view !== 'month' ? ', or drag over the hours you want' : ''}.</span>
+                            <button type="button" className="btn primary small" onClick={newEvent}><Plus /> Create an event</button>
+                        </>
+                    )}
+                </div>
+            </div>
+        );
+    }
+
     /** Side panel: what is on now, or next, today, with a countdown. */
     function renderUpNext() {
         const left = today
@@ -1036,7 +1067,7 @@ export function Calendar() {
             return (
                 <div className="upnext empty">
                     <span className="upnext-label">Today</span>
-                    <span className="upnext-free">Nothing else on today.</span>
+                    <span className="upnext-free">{today.some((o) => !hidden.has(o.event_id)) ? 'Nothing else on today.' : 'Nothing on today.'}</span>
                 </div>
             );
         }
@@ -1211,6 +1242,7 @@ export function Calendar() {
             {error && <p className="error">{error}</p>}
 
             <div ref={viewRef} className="cal-view">
+                {view !== 'agenda' && renderEmpty()}
                 {view === 'month' ? renderMonth() : view === 'week' || view === 'day' ? renderWeek() : (
                     <div className="cal-listwrap">
                         {renderAgenda()}

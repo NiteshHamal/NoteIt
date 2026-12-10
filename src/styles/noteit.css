@@ -968,7 +968,22 @@ dialog::backdrop { background: rgba(15, 15, 15, .25); }
 .evpeek-row.clash, .evpeek-row.clash > .lucide { color: var(--danger); }
 .evpeek-row.desc span { white-space: pre-wrap; color: var(--muted); max-height: 200px; overflow-y: auto; }
 
-.cal-view { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.cal-view { flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative; }
+
+/* empty month / week / day: a note floating over the (still clickable) grid */
+.cal-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 8; padding: 1rem; }
+.cal-empty-card {
+    pointer-events: auto; display: flex; flex-direction: column; align-items: center; gap: .45rem; text-align: center; max-width: 320px;
+    padding: 1.3rem 1.5rem 1.2rem; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--shadow);
+    animation: pop-in .2s ease-out;
+}
+.cal-empty-card strong { font-size: 1rem; font-weight: 600; }
+.cal-empty-card .btn { display: inline-flex; align-items: center; gap: .35rem; margin-top: .35rem; }
+.cal-empty-icon {
+    width: 44px; height: 44px; border-radius: 12px; background: var(--primary-soft); color: var(--link);
+    display: inline-flex; align-items: center; justify-content: center; font-size: 1.35rem; margin-bottom: .2rem;
+}
+@media (prefers-reduced-motion: reduce) { .cal-empty-card { animation: none; } }
 
 /* shared frame for month and week */
 .cal-month, .cal-week {
