@@ -1055,6 +1055,21 @@ dialog::backdrop { background: rgba(15, 15, 15, .25); }
 }
 .ev-more:hover { background: var(--hover); color: var(--text); }
 
+/* all-day and multi-day events: a tinted bar that runs on across the days it covers */
+.ev.bar { background: var(--c-bg); color: var(--c-fg); box-shadow: inset 3px 0 0 var(--c-solid); font-weight: 500; }
+.ev.bar:hover { filter: brightness(.96); background: var(--c-bg); }
+.ev.bar .ev-time { color: inherit; opacity: .8; }
+.cal-day .ev.bar.cont-l { box-shadow: none; border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -.3rem; width: calc(100% + .3rem); }
+.cal-day .ev.bar.cont-r { border-top-right-radius: 0; border-bottom-right-radius: 0; margin-right: -.3rem; width: calc(100% + .3rem); }
+.cal-day .ev.bar.cont-l.cont-r { width: calc(100% + .6rem); }
+.cal-day .ev.bar.cont-l .ev-name { opacity: .75; }
+.allday-cell .ev.bar.cont-l { border-top-left-radius: 0; border-bottom-left-radius: 0; box-shadow: none; margin-left: -4px; width: calc(100% + 4px); }
+.allday-cell .ev.bar.cont-r { border-top-right-radius: 0; border-bottom-right-radius: 0; margin-right: -4px; width: calc(100% + 4px); }
+.allday-cell .ev.bar.cont-l.cont-r { width: calc(100% + 8px); }
+.upnext-allday { font-size: .76rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.allday-label { font-size: .62rem !important; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--faint); }
+.allday-check { width: 16px; height: 16px; accent-color: var(--primary); margin: 0; }
+
 /* "+N more": every item of that day */
 .day-pop { width: 260px; padding: .6rem .5rem .55rem; }
 .day-pop-head { display: flex; flex-direction: column; align-items: center; gap: .1rem; margin-bottom: .45rem; }
@@ -1074,6 +1089,10 @@ dialog::backdrop { background: rgba(15, 15, 15, .25); }
     .ev { height: 5px; padding: 0; font-size: 0; border-radius: 3px; background: var(--c-solid); }
     .ev.rec { background: var(--c-solid); opacity: .4; }
     .ev.clash { background: var(--danger); opacity: 1; }
+    .cal-day .ev.bar { background: var(--c-solid); box-shadow: none; margin-left: 0; margin-right: 0; width: 100%; }
+    .cal-day .ev.bar.cont-l { margin-left: -.2rem; width: calc(100% + .2rem); }
+    .cal-day .ev.bar.cont-r { margin-right: -.2rem; width: calc(100% + .2rem); }
+    .cal-day .ev.bar.cont-l.cont-r { width: calc(100% + .4rem); }
     .ev > * { display: none; }
     .cal-day .ev-todo { height: 5px; padding: 0; font-size: 0; border: 1.5px solid var(--warn); border-radius: 3px; }
     .cal-day .ev-todo > * { display: none; }

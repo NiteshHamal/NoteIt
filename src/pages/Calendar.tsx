@@ -49,6 +49,8 @@ const addDays = (d: Date, days: number) => new Date(d.getFullYear(), d.getMonth(
 /** Monday on or before the date. */
 const weekStart = (d: Date) => addDays(startOfDay(d), -((d.getDay() + 6) % 7));
 const occKey = (o: Occurrence) => o.event_id + '|' + o.start;
+/** All-day, or a day or longer: shown as a bar across its days (month) or in the all-day row (week / day). */
+const isBar = (o: Occurrence) => !!o.all_day || new Date(o.end).getTime() - new Date(o.start).getTime() >= 86400000;
 const ms = (iso: string) => new Date(iso).getTime();
 
 /** Phones show three days instead of a squeezed week. */
@@ -314,7 +316,12 @@ export function Calendar() {
     const byDay = useMemo(() => {
         const days: Record<string, { events: Occurrence[]; todos: Todo[] }> = {};
         const bucket = (key: string) => (days[key] ??= { events: [], todos: [] });
-        data.events.forEach((o) => bucket(dayKey(new Date(o.start))).events.push(o));
+        data.events.forEach((o) => {
+            if (!isBar(o)) { bucket(dayKey(new Date(o.start))).events.push(o); return; }
+            const end = ms(o.end);
+            for (let d = startOfDay(new Date(o.start)), n = 0; d.getTime() < end && n < 62; d = addDays(d, 1), n++) bucket(dayKey(d)).events.push(o);
+        });
+        Object.values(days).forEach((day) => day.events.sort((a, b) => Number(isBar(b)) - Number(isBar(a)) || ms(a.start) - ms(b.start)));
         data.todos.forEach((t) => t.due_at && bucket(dayKey(new Date(t.due_at))).todos.push(t));
         return days;
     }, [data]);
@@ -470,7 +477,7 @@ export function Calendar() {
     // ---- drag to move / resize ----------------------------------------------------------
 
     function startDrag(event: ReactPointerEvent<HTMLElement>, o: Occurrence) {
-        if (event.button !== 0 || narrow || view === 'agenda') return;
+        if (event.button !== 0 || narrow || view === 'agenda' || (view !== 'month' && isBar(o))) return;
         const chip = event.currentTarget;
         dragStart.current = {
             o,
@@ -782,10 +789,25 @@ export function Calendar() {
         return <><strong>{start.toLocaleDateString([], { month: same ? 'long' : 'short' })}{same ? '' : ' – ' + end.toLocaleDateString([], { month: 'short' })}</strong> {end.getFullYear()}</>;
     })() : <><strong>{focus.toLocaleDateString([], { month: 'long' })}</strong> {focus.getFullYear()}</>;
 
-    const chipTitle = (o: Occurrence) => `${o.title} · ${fmtTime(o.start)}–${fmtTime(o.end)}${clashKeys.has(occKey(o)) ? ' · overlaps another event' : ''}`;
+    const chipTitle = (o: Occurrence) => `${o.title} · ${o.all_day ? 'all day' : fmtTime(o.start) + '–' + fmtTime(o.end)}${clashKeys.has(occKey(o)) ? ' · overlaps another event' : ''}`;
 
-    const eventChip = (o: Occurrence) => {
+    /** `day` is the cell it is drawn in (bars are drawn in every day they cover). */
+    const eventChip = (o: Occurrence, day?: string) => {
         const clash = clashKeys.has(occKey(o));
+        if (isBar(o)) {
+            const first = !day || day === dayKey(new Date(o.start));
+            const next = day ? addDays(parseDayKey(day)!, 1).getTime() : 0;
+            const continues = !!day && ms(o.end) > next;
+            return (
+                <button key={occKey(o) + (day ?? '')} type="button" title={chipTitle(o)}
+                    className={`ev bar c-${eventColor(o)}${first ? '' : ' cont-l'}${continues ? ' cont-r' : ''}${drag?.key === occKey(o) ? ' dragging' : ''}`}
+                    onPointerDown={(e) => startDrag(e, o)} onClick={(e) => openOccurrence(e, o)}>
+                    <span className="ev-name">{o.title}</span>
+                    {o.is_recurring && <span className="ev-rec" aria-label="repeats">↻</span>}
+                    {!o.all_day && first && <span className="ev-time">{fmtShortTime(o.start)}</span>}
+                </button>
+            );
+        }
         return (
             <button key={occKey(o)} type="button" className={`ev c-${eventColor(o)}${o.is_recurring ? ' rec' : ''}${clash ? ' clash' : ''}${drag?.key === occKey(o) ? ' dragging' : ''}`}
                 title={chipTitle(o)} onPointerDown={(e) => startDrag(e, o)} onClick={(e) => openOccurrence(e, o)}>
@@ -838,7 +860,7 @@ export function Calendar() {
                         const date = addDays(start, i);
                         const key = dayKey(date);
                         const entry = byDay[key] ?? { events: [], todos: [] };
-                        const chips = [...entry.events.map(eventChip), ...entry.todos.map(todoChip)];
+                        const chips = [...entry.events.map((o) => eventChip(o, key)), ...entry.todos.map(todoChip)];
                         const classes = ['cal-day',
                             date.getMonth() !== focus.getMonth() && 'other', key === todayKey && 'today', key === highlight && 'focus',
                             (date.getDay() === 0 || date.getDay() === 6) && 'weekend', (drag?.day === key || todoOver?.day === key) && 'drop'].filter(Boolean).join(' ');
@@ -890,11 +912,12 @@ export function Calendar() {
                     })}
                 </div>
                 <div className="week-allday">
-                    <span className="gutter"><TodoMark /><span className="sr-only">To-dos due</span></span>
+                    <span className="gutter allday-label">all-day</span>
                     {days.map((d) => {
                         const key = dayKey(d);
                         return (
                             <div key={key} className={'allday-cell' + (todoOver?.day === key && todoOver.minutes === undefined ? ' drop' : '')} data-allday={key} {...todoTarget(key)}>
+                                {(byDay[key]?.events ?? []).filter(isBar).map((o) => eventChip(o, key))}
                                 {(byDay[key]?.todos ?? []).map(todoChip)}
                             </div>
                         );
@@ -915,7 +938,7 @@ export function Calendar() {
                             const dayEnd = addDays(d, 1).getTime();
                             const movingHere = dragged && drag?.minutes !== undefined;
                             const items = data.events
-                                .filter((o) => ms(o.start) < dayEnd && ms(o.end) > dayStart && !(movingHere && occKey(o) === drag!.key))
+                                .filter((o) => !isBar(o) && ms(o.start) < dayEnd && ms(o.end) > dayStart && !(movingHere && occKey(o) === drag!.key))
                                 .map((o) => {
                                     const s = Math.max(ms(o.start), dayStart);
                                     const e = Math.min(ms(o.end), dayEnd);
@@ -981,7 +1004,9 @@ export function Calendar() {
             <li key={occKey(o)}>
                 <button type="button" className={`agenda-row c-${eventColor(o)}${clash ? ' clash' : ''}${listPick && occKey(listPick) === occKey(o) ? ' selected' : ''}`}
                     aria-current={listPick && occKey(listPick) === occKey(o) ? 'true' : undefined} onClick={(e) => openOccurrence(e, o)}>
-                    <span className="agenda-time">{fmtTime(o.start)}<small>{fmtTime(o.end)}</small></span>
+                    {o.all_day
+                        ? <span className="agenda-time">All day</span>
+                        : <span className="agenda-time">{fmtTime(o.start)}<small>{fmtTime(o.end)}</small></span>}
                     <span className="dot" />
                     <span className="agenda-title">{o.title}{o.is_recurring && <> <span className="muted">↻</span></>}</span>
                     {clash && <span className="ev-warn" title="Overlaps another event"><TriangleAlert aria-label="overlaps another event" /></span>}
@@ -1084,17 +1109,20 @@ export function Calendar() {
     /** Side panel: what is on now, or next, today, with a countdown. */
     function renderUpNext() {
         const left = today
-            .filter((o) => !hidden.has(o.event_id) && ms(o.end) > nowMs)
+            .filter((o) => !hidden.has(o.event_id) && !isBar(o) && ms(o.end) > nowMs)
             .sort((a, b) => ms(a.start) - ms(b.start));
         const minutes = (until: number) => {
             const m = Math.max(1, Math.round((until - nowMs) / 60000));
             return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ' ' + (m % 60) + ' min' : ''}`;
         };
+        const allDay = today.filter((o) => !hidden.has(o.event_id) && isBar(o)).map((o) => o.title);
+        const allDayLine = allDay.length > 0 && <span className="upnext-allday" title={allDay.join(', ')}>All day · {allDay.join(', ')}</span>;
         if (!left.length) {
             return (
                 <div className="upnext empty">
                     <span className="upnext-label">Today</span>
-                    <span className="upnext-free">{today.some((o) => !hidden.has(o.event_id)) ? 'Nothing else on today.' : 'Nothing on today.'}</span>
+                    {allDayLine}
+                    <span className="upnext-free">{today.some((o) => !hidden.has(o.event_id) && !isBar(o)) ? 'Nothing else on today.' : allDay.length ? 'No timed events today.' : 'Nothing on today.'}</span>
                 </div>
             );
         }
@@ -1109,6 +1137,7 @@ export function Calendar() {
                 </button>
                 <span className="upnext-count">{now ? 'Ends in ' + minutes(ms(first.end)) : 'Starts in ' + minutes(ms(first.start))}</span>
                 {rest.length > 0 && <span className="upnext-more">{rest.length} more later today</span>}
+                {allDayLine}
             </div>
         );
     }
@@ -1337,7 +1366,7 @@ export function Calendar() {
                         </div>
                         <div className="day-pop-list" onClick={() => setMoreDay(null)}>
                             {[
-                                ...entry.events.map((o) => ({ at: o.start, el: eventChip(o) })),
+                                ...entry.events.map((o) => ({ at: isBar(o) ? '1970-01-01T00:00:00Z' : o.start, el: eventChip(o) })),
                                 ...entry.todos.map((t) => ({ at: t.due_at!, el: todoChip(t) })),
                             ].sort((x, y) => ms(x.at) - ms(y.at)).map((row) => row.el)}
                         </div>

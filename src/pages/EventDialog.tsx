@@ -4,7 +4,7 @@ import { Dialog } from '../components/Dialog';
 import { api } from '../lib/api';
 import { COLORS, capitalize, colorFor, fromLocalInput, toLocalInput } from '../lib/format';
 import type { CalendarEvent, Recurrence } from '../lib/types';
-import { CalendarIcon, Check, Clock, Palette, Repeat, Timer, X } from '../components/icons';
+import { CalendarIcon, Check, Clock, Palette, Repeat, Sun, Timer, X } from '../components/icons';
 
 /** `event` is set when editing; a new event starts from `start` / `end`. */
 export interface EventDraft {
@@ -15,6 +15,17 @@ export interface EventDraft {
     copy?: CalendarEvent;
     /** Title typed in the quick-add box before asking for more options. */
     title?: string;
+    /** Start as an all-day event (from the all-day row). */
+    allDay?: boolean;
+}
+
+/** All-day dates (last day inclusive) to the stored range: local midnight to the midnight after the last day. */
+function allDayRange(first: string, last: string): { starts_at: string | null; ends_at: string | null } {
+    if (!first) return { starts_at: null, ends_at: null };
+    const start = new Date(first + 'T00:00');
+    const end = new Date((last && last >= first ? last : first) + 'T00:00');
+    end.setDate(end.getDate() + 1);
+    return { starts_at: start.toISOString(), ends_at: end.toISOString() };
 }
 
 const UNITS: Record<Recurrence, string> = { none: '', daily: 'day(s)', weekly: 'week(s)', monthly: 'month(s)' };
@@ -28,10 +39,33 @@ interface Form {
     until: string;
     description: string;
     color: string | null;
+    allDay: boolean;
 }
+
+const dateOnly = (value: string) => value.slice(0, 10);
+/** The day before (an all-day event's end is exclusive, the form shows the last day). */
+const dayBefore = (iso: string) => {
+    const d = new Date(iso);
+    d.setDate(d.getDate() - 1);
+    return toLocalInput(d).slice(0, 10);
+};
 
 function formFor(draft: EventDraft): Form {
     const e = draft.event ?? draft.copy ?? null;
+    if (e?.all_day || (!e && draft.allDay)) {
+        const start = e ? toLocalInput(e.starts_at).slice(0, 10) : draft.start ? toLocalInput(draft.start).slice(0, 10) : '';
+        return {
+            title: e?.title ?? draft.title ?? '',
+            start,
+            end: e ? dayBefore(e.ends_at) : start,
+            recurrence: e?.recurrence ?? 'none',
+            interval: e?.recurrence_interval ?? 1,
+            until: e?.recurrence_until ? e.recurrence_until.slice(0, 10) : '',
+            description: e?.description ?? '',
+            color: e?.color ?? null,
+            allDay: true,
+        };
+    }
     return {
         title: e?.title ?? draft.title ?? '',
         start: e ? toLocalInput(e.starts_at) : draft.start ? toLocalInput(draft.start) : '',
@@ -41,6 +75,7 @@ function formFor(draft: EventDraft): Form {
         until: e?.recurrence_until ? e.recurrence_until.slice(0, 10) : '',
         description: e?.description ?? '',
         color: e?.color ?? null,
+        allDay: false,
     };
 }
 
@@ -68,8 +103,28 @@ function EventForm({ draft, onClose, onSaved, onDelete }: Props & { draft: Event
 
     const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }));
 
+    /** Switching all-day on keeps the dates; switching it off gives 9–10 AM on the first day. */
+    function toggleAllDay(on: boolean) {
+        setForm((f) => {
+            if (on) {
+                const start = dateOnly(f.start);
+                const end = f.end ? dateOnly(f.end) : start;
+                return { ...f, allDay: true, start, end: end < start ? start : end };
+            }
+            const day = dateOnly(f.start);
+            return { ...f, allDay: false, start: day ? day + 'T09:00' : '', end: day ? day + 'T10:00' : '' };
+        });
+    }
+
     function changeStart(value: string) {
         setForm((f) => {
+            if (f.allDay) {
+                // keep the number of days
+                const days = f.start && f.end ? (new Date(f.end + 'T00:00').getTime() - new Date(f.start + 'T00:00').getTime()) / 86400000 : 0;
+                const end = new Date(value + 'T00:00');
+                end.setDate(end.getDate() + Math.max(0, Math.round(days)));
+                return { ...f, start: value, end: value ? toLocalInput(end).slice(0, 10) : f.end };
+            }
             const length = f.start && f.end ? new Date(f.end).getTime() - new Date(f.start).getTime() : 0;
             const end = value && length > 0 ? toLocalInput(new Date(new Date(value).getTime() + length)) : f.end;
             return { ...f, start: value, end };
@@ -84,8 +139,8 @@ function EventForm({ draft, onClose, onSaved, onDelete }: Props & { draft: Event
             title: form.title.trim(),
             description: form.description.trim() || null,
             color: form.color,
-            starts_at: fromLocalInput(form.start),
-            ends_at: fromLocalInput(form.end),
+            ...(form.allDay ? allDayRange(form.start, form.end) : { starts_at: fromLocalInput(form.start), ends_at: fromLocalInput(form.end) }),
+            all_day: form.allDay,
             recurrence: form.recurrence,
             recurrence_interval: Number(form.interval) || 1,
             recurrence_until: form.recurrence === 'none' ? null : (form.until || null),
@@ -112,11 +167,15 @@ function EventForm({ draft, onClose, onSaved, onDelete }: Props & { draft: Event
                 autoFocus={!editing} value={form.title} onChange={(e) => set('title', e.target.value)} />
 
             <div className="props">
+                <label className="prop"><span className="prop-name"><Sun /> All day</span>
+                    <span className="inline-field"><input type="checkbox" className="allday-check" checked={form.allDay} onChange={(e) => toggleAllDay(e.target.checked)} /></span>
+                </label>
                 <label className="prop"><span className="prop-name"><Clock /> Starts</span>
-                    <input type="datetime-local" required value={form.start} onChange={(e) => changeStart(e.target.value)} />
+                    <input key={form.allDay ? 'd1' : 't1'} type={form.allDay ? 'date' : 'datetime-local'} required value={form.start} onChange={(e) => changeStart(e.target.value)} />
                 </label>
                 <label className="prop"><span className="prop-name"><Timer /> Ends</span>
-                    <input type="datetime-local" required value={form.end} onChange={(e) => set('end', e.target.value)} />
+                    <input key={form.allDay ? 'd2' : 't2'} type={form.allDay ? 'date' : 'datetime-local'} required min={form.allDay ? form.start : undefined}
+                        value={form.end} onChange={(e) => set('end', e.target.value)} />
                 </label>
                 <div className="prop"><span className="prop-name" id="event-colour"><Palette /> Colour</span>
                     <span className="swatches" role="radiogroup" aria-labelledby="event-colour">

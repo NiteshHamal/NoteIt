@@ -48,6 +48,8 @@ export interface CalendarEvent {
     color: string | null;
     starts_at: string;
     ends_at: string;
+    /** Midnight to midnight (end exclusive); may cover several days. */
+    all_day: boolean;
     recurrence: Recurrence;
     recurrence_interval: number;
     recurrence_until: string | null;
@@ -63,6 +65,7 @@ export interface Occurrence {
     end: string;
     is_recurring: boolean;
     color?: string | null;
+    all_day?: boolean;
 }
 
 export interface Conflict {

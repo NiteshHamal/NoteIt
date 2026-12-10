@@ -204,7 +204,7 @@ function Today({ now, events, todos, completing, onComplete }: TodayProps) {
                         <Link to={'/calendar?date=' + dayKey(new Date(item.when))} className="check-item today-event">
                             <span className={'dot c-' + eventColor(item.event)} />
                             <span className="check-title">{item.event.title}{item.event.is_recurring && <> <span className="muted">↻</span></>}</span>
-                            <span className="due">{fmtTime(item.event.start)}</span>
+                            <span className="due">{item.event.all_day ? 'All day' : fmtTime(item.event.start)}</span>
                         </Link>
                     </li>
                 ) : check(item.todo, <span className="due">{fmtTime(item.when)}</span>))}
@@ -289,7 +289,7 @@ function Agenda({ now, calendar, todos }: { now: number; calendar: CalendarWindo
                             <li key={'e' + item.event.event_id + item.event.start}>
                                 <Link to={`/calendar?date=${key}`} className="agenda-item">
                                     <span className={'dot c-' + eventColor(item.event)} />
-                                    <span className="agenda-time">{fmtTime(item.event.start)}</span>
+                                    <span className="agenda-time">{item.event.all_day ? 'All day' : fmtTime(item.event.start)}</span>
                                     <span className="agenda-title">{item.event.title}{item.event.is_recurring && <> <span className="muted" title="Repeats">↻</span></>}</span>
                                     {clashKeys.has(item.event.event_id + '|' + item.event.start) && <span className="pill p-high" title="Overlaps another event">Clash</span>}
                                 </Link>

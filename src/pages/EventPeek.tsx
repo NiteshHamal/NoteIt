@@ -21,11 +21,16 @@ function repeatText(event: CalendarEvent): string {
     return every + until;
 }
 
-/** "Thursday, December 10 · 2:00 PM – 3:00 PM" (both dates when it runs over midnight) */
-function whenText(start: string, end: string): string {
+/** "Thursday, December 10 · 2:00 PM – 3:00 PM" (both dates when it runs over midnight); all-day: "Dec 10 – 12 · All day" */
+function whenText(start: string, end: string, allDay = false): string {
     const s = new Date(start);
     const e = new Date(end);
     const day = (d: Date) => d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+    if (allDay) {
+        const last = new Date(e.getFullYear(), e.getMonth(), e.getDate() - 1);
+        const short = (d: Date) => d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+        return (last.toDateString() === s.toDateString() ? day(s) : `${short(s)} – ${short(last)}`) + ' · All day';
+    }
     const sameDay = s.toDateString() === e.toDateString() || (e.getTime() - s.getTime() <= 86400000 && e.getHours() === 0 && e.getMinutes() === 0);
     return sameDay ? `${day(s)} · ${fmtTime(s)} – ${fmtTime(e)}` : `${day(s)}, ${fmtTime(s)} – ${day(e)}, ${fmtTime(e)}`;
 }
@@ -66,7 +71,7 @@ export function EventPeek({ occurrence: o, clashesWith, onEdit, onDuplicate, onD
                 <span className="evpeek-swatch" aria-hidden="true" />
                 <h2 className="evpeek-title">{o.title}</h2>
             </div>
-            <div className="evpeek-row"><Clock /><span>{whenText(o.start, o.end)}</span></div>
+            <div className="evpeek-row"><Clock /><span>{whenText(o.start, o.end, o.all_day)}</span></div>
             {event && event.recurrence !== 'none' && <div className="evpeek-row"><Repeat /><span>{repeatText(event)}</span></div>}
             {clashesWith.length > 0 && (
                 <div className="evpeek-row clash"><TriangleAlert /><span>Overlaps {clashesWith.join(', ')}</span></div>
