@@ -1026,8 +1026,7 @@ dialog::backdrop { background: rgba(15, 15, 15, .25); }
 .ev.rec { color: var(--muted); }
 .ev.rec .ev-name { font-weight: 400; }
 .ev.rec .ev-dot { background: transparent; box-shadow: inset 0 0 0 2px var(--c-solid); }
-.ev.clash { background: var(--danger-soft); }
-.ev.clash .ev-name { color: var(--danger); }
+/* a clash is flagged by the small warning icon (and an edge in week view), not by repainting the event */
 .ev-warn { color: var(--danger); flex: none; display: inline-flex; font-size: .75rem; }
 .ev-todo {
     display: flex; align-items: center; gap: .3rem; font-size: .75rem; line-height: 1.4; color: var(--todo-fg); padding: 1px 6px;
@@ -1104,7 +1103,6 @@ dialog::backdrop { background: rgba(15, 15, 15, .25); }
 .agenda-row .agenda-time { display: flex; flex-direction: column; width: 70px; line-height: 1.25; }
 .agenda-row .agenda-time small { color: var(--faint); font-size: .74rem; }
 .agenda-row .dot { width: 10px; height: 10px; }
-.agenda-row.clash .agenda-title { color: var(--danger); }
 .agenda-row.done .agenda-title { color: var(--faint); text-decoration: line-through; }
 @media (max-width: 700px) { .cal-agenda { max-width: none; } }
 /* below the fixed ☰ button on small screens */
@@ -1164,7 +1162,8 @@ dialog::backdrop { background: rgba(15, 15, 15, .25); }
     box-shadow: inset 3px 0 0 var(--c-solid); display: flex; flex-direction: column; z-index: 1; transition: box-shadow .12s;
 }
 .week-ev:hover { filter: brightness(.97); z-index: 2; box-shadow: inset 3px 0 0 var(--c-solid), 0 2px 6px rgba(15, 15, 15, .12); }
-.week-ev.clash { box-shadow: inset 3px 0 0 var(--danger), 0 0 0 1px rgba(224, 62, 62, .45); }
+.week-ev.clash { box-shadow: inset 3px 0 0 var(--danger); }
+.wk-warn { color: var(--danger); width: .85em; height: .85em; margin-right: .25rem; vertical-align: -.1em; }
 
 /* week view: the time range being dragged out for a new event */
 .week-select {

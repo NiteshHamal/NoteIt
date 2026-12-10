@@ -783,7 +783,7 @@ export function Calendar() {
                 style={style} title={chipTitle(o)}
                 onPointerDown={interactive ? (e) => startDrag(e, o) : undefined}
                 onClick={interactive ? (e) => openOccurrence(e, o) : undefined}>
-                <strong>{clash ? '⚠ ' : ''}{o.title}{o.is_recurring ? ' ↻' : ''}</strong>
+                <strong>{clash && <TriangleAlert className="wk-warn" aria-label="overlaps another event" />}{o.title}{o.is_recurring ? ' ↻' : ''}</strong>
                 {/* short blocks keep the whole width for the name; the time is in the tooltip (and shown while dragging) */}
                 {(!short || !interactive) && <span>{label}</span>}
                 <span className="resize" aria-hidden="true" />
@@ -957,7 +957,7 @@ export function Calendar() {
                     <span className="agenda-time">{fmtTime(o.start)}<small>{fmtTime(o.end)}</small></span>
                     <span className="dot" />
                     <span className="agenda-title">{o.title}{o.is_recurring && <> <span className="muted">↻</span></>}</span>
-                    {clash && <span className="ev-warn" title="Overlaps another event">⚠</span>}
+                    {clash && <span className="ev-warn" title="Overlaps another event"><TriangleAlert aria-label="overlaps another event" /></span>}
                 </button>
             </li>
         );
