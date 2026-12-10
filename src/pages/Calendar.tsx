@@ -3,15 +3,16 @@
  * Clashes are flagged on the events and listed in a banner. Events are created and edited in a dialog.
  * Drag an event to move it (month: to another day; week: to another day and time) or drag its bottom edge in
  * week view to change its length; a recurring event moves as a whole series, and Undo puts it back.
+ * Drag a to-do (from the Unscheduled list or the calendar) onto a day, or a time in week view, to set its due date.
  * URL: ?date=2026-12-04 opens that date, ?event=<id> opens an event, ?new=1 starts a new one.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useUi } from '../context/UiContext';
 import { api, qs } from '../lib/api';
 import { colorFor, dayKey, dayLabel, fmtDay, fmtShortTime, fmtTime, parseDayKey } from '../lib/format';
 import { useShortcuts } from '../lib/shortcuts';
-import type { CalendarEvent, CalendarWindow, Item, Occurrence, Todo } from '../lib/types';
+import type { CalendarEvent, CalendarWindow, Item, Occurrence, Page, Todo } from '../lib/types';
 import { EventDialog, type EventDraft } from './EventDialog';
 import { useDocumentTitle } from '../lib/useDocumentTitle';
 import { ChevronLeft, ChevronRight, Plus, TriangleAlert } from '../components/icons';
@@ -160,6 +161,10 @@ export function Calendar() {
     const [clashAnchor, setClashAnchor] = useState<HTMLButtonElement | null>(null);
     const [moreDay, setMoreDay] = useState<{ key: string; anchor: HTMLElement } | null>(null);
     const [drag, setDrag] = useState<DragView | null>(null);
+    const [unscheduled, setUnscheduled] = useState<Todo[]>([]);
+    const [todoDrag, setTodoDrag] = useState<Todo | null>(null);            // shown while a to-do is dragged
+    const [todoOver, setTodoOver] = useState<{ day: string; minutes?: number } | null>(null);
+    const draggedTodo = useRef<Todo | null>(null);
     const [, setTick] = useState(0);
 
     const dragStart = useRef<DragStart | null>(null);
@@ -182,6 +187,15 @@ export function Calendar() {
             .finally(() => { if (!cancelled) setLoading(false); });
         return () => { cancelled = true; };
     }, [fromIso, toIso, reloads]);
+
+    // open to-dos without a due date, for the side panel
+    useEffect(() => {
+        let cancelled = false;
+        api.get<Page<Todo>>('/todos' + qs({ status: 'open', per_page: 500 }))
+            .then((response) => { if (!cancelled) setUnscheduled(response.data.filter((t) => !t.due_at)); })
+            .catch(() => { /* the panel just stays as it was */ });
+        return () => { cancelled = true; };
+    }, [reloads]);
 
     // A date in the URL (from the dashboard or quick search) moves the calendar there.
     const dateParam = params.get('date');
@@ -393,6 +407,84 @@ export function Calendar() {
         };
     }, []);
 
+    // ---- dragging to-dos (HTML drag and drop) ------------------------------------------------
+
+    function startTodoDrag(e: ReactDragEvent, todo: Todo) {
+        draggedTodo.current = todo;
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', todo.title);
+        window.setTimeout(() => setTodoDrag(todo), 0); // changing the page inside dragstart can cancel the drag
+    }
+
+    function endTodoDrag() {
+        draggedTodo.current = null;
+        setTodoDrag(null);
+        setTodoOver(null);
+    }
+
+    /** A day (month cell, week to-do row) or, with `timed`, a week column where a to-do can be dropped. */
+    function todoTarget(day: string, timed = false) {
+        const minutesAt = (e: ReactDragEvent<HTMLElement>) => {
+            if (!timed) return undefined;
+            const offset = e.clientY - e.currentTarget.getBoundingClientRect().top;
+            return Math.min(24 * 60 - SNAP_MIN, Math.max(0, Math.round((offset / HOUR_PX) * 60 / SNAP_MIN) * SNAP_MIN));
+        };
+        const over = (e: ReactDragEvent<HTMLElement>) => {
+            if (!draggedTodo.current) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            const minutes = minutesAt(e);
+            setTodoOver((o) => (o && o.day === day && o.minutes === minutes ? o : { day, minutes }));
+        };
+        return {
+            onDragEnter: over,
+            onDragOver: over,
+            onDragLeave: (e: ReactDragEvent<HTMLElement>) => {
+                // relatedTarget is often missing on dragleave, so go by where the pointer is
+                const r = e.currentTarget.getBoundingClientRect();
+                const inside = e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom;
+                if (!inside) setTodoOver((o) => (o?.day === day ? null : o));
+            },
+            onDrop: (e: ReactDragEvent<HTMLElement>) => {
+                const todo = draggedTodo.current;
+                if (!todo) return;
+                e.preventDefault();
+                e.stopPropagation();
+                const minutes = minutesAt(e);
+                endTodoDrag();
+                scheduleTodo(todo, day, minutes);
+            },
+        };
+    }
+
+    /** New due date: the dropped time, else the to-do's own time of day, else 9 AM. Undo puts the old one back. */
+    async function scheduleTodo(todo: Todo, day: string, minutes?: number) {
+        const due = parseDayKey(day)!;
+        if (minutes !== undefined) due.setMinutes(minutes);
+        else if (todo.due_at) due.setHours(new Date(todo.due_at).getHours(), new Date(todo.due_at).getMinutes());
+        else due.setHours(9, 0);
+        const before = todo.due_at;
+        const after = due.toISOString();
+        if (before && ms(before) === due.getTime()) return;
+
+        // show it in its new place at once
+        setLoaded((l) => ({ ...l, todos: [...l.todos.filter((t) => t.id !== todo.id), { ...todo, due_at: after }] }));
+        setUnscheduled((list) => list.filter((t) => t.id !== todo.id));
+        try {
+            await api.patch('/todos/' + todo.id, { due_at: after });
+            reload();
+            toast(`"${todo.title}" is due ${fmtDay(after)} · ${fmtTime(after)}`, {
+                label: 'Undo',
+                onClick: () => {
+                    api.patch('/todos/' + todo.id, { due_at: before }).then(reload).catch((failure: Error) => toast(failure.message));
+                },
+            }, 6000);
+        } catch (failure) {
+            toast((failure as Error).message);
+            reload();
+        }
+    }
+
     async function finishDrag(cancel: boolean) {
         const d = dragStart.current;
         const target = drag;
@@ -513,7 +605,9 @@ export function Calendar() {
     };
 
     const todoChip = (t: Todo) => (
-        <Link key={'t' + t.id} to={'/todos?open=' + t.id} className={'ev-todo' + (t.is_done ? ' done' : '')} title={'To-do due ' + fmtTime(t.due_at!)}
+        <Link key={'t' + t.id} to={'/todos?open=' + t.id} title={'To-do due ' + fmtTime(t.due_at!) + (narrow ? '' : ' · drag to change the day')}
+            className={'ev-todo' + (t.is_done ? ' done' : '') + (todoDrag?.id === t.id ? ' dragging' : '')}
+            draggable={!narrow} onDragStart={(e) => startTodoDrag(e, t)} onDragEnd={endTodoDrag}
             onClick={(e) => {
                 e.stopPropagation();
                 if (narrow && view === 'month') { e.preventDefault(); openDayInList(dayKey(new Date(t.due_at!))); }
@@ -535,10 +629,10 @@ export function Calendar() {
                         const chips = [...entry.events.map(eventChip), ...entry.todos.map(todoChip)];
                         const classes = ['cal-day',
                             date.getMonth() !== focus.getMonth() && 'other', key === todayKey && 'today', key === highlight && 'focus',
-                            (date.getDay() === 0 || date.getDay() === 6) && 'weekend', drag?.day === key && 'drop'].filter(Boolean).join(' ');
+                            (date.getDay() === 0 || date.getDay() === 6) && 'weekend', (drag?.day === key || todoOver?.day === key) && 'drop'].filter(Boolean).join(' ');
                         const label = date.getDate() === 1 ? date.toLocaleDateString([], { month: 'short', day: 'numeric' }) : date.getDate();
                         return (
-                            <div key={key} className={classes} data-day={key} onClick={() => {
+                            <div key={key} className={classes} data-day={key} {...todoTarget(key)} onClick={() => {
                                 if (narrow) openDayInList(key); else newEventAt(date);
                             }}>
                                 <div className="day-top">
@@ -583,7 +677,14 @@ export function Calendar() {
                 </div>
                 <div className="week-allday">
                     <span className="gutter"><TodoMark /><span className="sr-only">To-dos due</span></span>
-                    {days.map((d) => <div key={dayKey(d)} className="allday-cell">{(byDay[dayKey(d)]?.todos ?? []).map(todoChip)}</div>)}
+                    {days.map((d) => {
+                        const key = dayKey(d);
+                        return (
+                            <div key={key} className={'allday-cell' + (todoOver?.day === key && todoOver.minutes === undefined ? ' drop' : '')} data-allday={key} {...todoTarget(key)}>
+                                {(byDay[key]?.todos ?? []).map(todoChip)}
+                            </div>
+                        );
+                    })}
                 </div>
                 <div ref={weekScroll} className="week-scroll">
                     <div className="week-body">
@@ -608,6 +709,7 @@ export function Calendar() {
                                 });
                             return (
                                 <div key={key} className={'week-col' + (key === todayKey ? ' today' : '') + (d.getDay() === 0 || d.getDay() === 6 ? ' weekend' : '')} data-col={key} style={{ height: 24 * HOUR_PX }}
+                                    {...todoTarget(key, true)}
                                     onClick={(e) => {
                                         if (e.target !== e.currentTarget) return;
                                         const minutes = Math.floor((e.nativeEvent.offsetY / HOUR_PX) * 60 / 30) * 30; // snap to 30 minutes
@@ -637,6 +739,11 @@ export function Calendar() {
                                             label: clock(drag!.minutes!) + ' – ' + clock(drag!.minutes! + length), interactive: false,
                                         });
                                     })()}
+                                    {todoDrag && todoOver?.day === key && todoOver.minutes !== undefined && (
+                                        <div className="todo-drop" style={{ top: (todoOver.minutes / 60) * HOUR_PX }} aria-hidden="true">
+                                            <TodoMark /> <strong>{clock(todoOver.minutes)}</strong> {todoDrag.title}
+                                        </div>
+                                    )}
                                     {key === todayKey && <div className="now-line" style={{ top: (now.getHours() + now.getMinutes() / 60) * HOUR_PX }} />}
                                 </div>
                             );
@@ -731,6 +838,32 @@ export function Calendar() {
                 <button type="button" className="btn primary cal-create" onClick={newEvent}><Plus /> New event</button>
                 <MiniMonth focus={focus} view={view} todayKey={todayKey} busy={busyDays}
                     onPick={(date) => { setFocus(date); setHighlight(dayKey(date)); }} />
+                {view !== 'agenda' && (
+                    <section className="unsched" aria-labelledby="unsched-h">
+                        <div className="unsched-head">
+                            <h2 id="unsched-h">Unscheduled</h2>
+                            {unscheduled.length > 0 && <span className="count">{unscheduled.length}</span>}
+                        </div>
+                        {unscheduled.length === 0 ? (
+                            <p className="muted small unsched-empty">Every open to-do has a due date.</p>
+                        ) : (
+                            <>
+                                <p className="muted small unsched-tip">Drag a to-do onto a day{view === 'week' ? ' or a time' : ''} to give it a due date.</p>
+                                <ul className="unsched-list">
+                                    {unscheduled.map((t) => (
+                                        <li key={t.id}>
+                                            <Link to={'/todos?open=' + t.id} draggable className={'unsched-item' + (todoDrag?.id === t.id ? ' dragging' : '')}
+                                                onDragStart={(e) => startTodoDrag(e, t)} onDragEnd={endTodoDrag}>
+                                                <TodoMark /><span className="unsched-title">{t.title}</span>
+                                                <span className={'prio-dot p-' + t.priority} title={t.priority + ' priority'} />
+                                            </Link>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </>
+                        )}
+                    </section>
+                )}
             </aside>
 
             <section className="cal-main">
@@ -781,7 +914,7 @@ export function Calendar() {
 
             {!tipSeen && (
                 <p className="cal-hint muted small">
-                    Tip: click a day or a time slot to add an event, drag an event to move it; <TodoMark /> is a to-do due that day.
+                    Tip: click a day or a time slot to add an event, drag an event to move it; <TodoMark /> is a to-do due that day (drag it to change the day).
                     Press <kbd className="kbd">?</kbd> to see this again.{' '}
                     <button type="button" className="link-btn" onClick={dismissTip}>Got it</button>
                 </p>

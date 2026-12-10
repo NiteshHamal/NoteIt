@@ -1114,6 +1114,35 @@ dialog::backdrop { background: rgba(15, 15, 15, .25); }
 .week-ev:hover { filter: brightness(.97); z-index: 2; box-shadow: inset 3px 0 0 var(--c-solid), 0 2px 6px rgba(15, 15, 15, .12); }
 .week-ev.clash { box-shadow: inset 3px 0 0 var(--danger), 0 0 0 1px rgba(224, 62, 62, .45); }
 
+/* to-dos without a date (side panel), dragged onto the calendar */
+.unsched { display: flex; flex-direction: column; min-height: 0; }
+.unsched-head { display: flex; align-items: center; gap: .45rem; padding: 0 .35rem .3rem; }
+.unsched-head h2 { margin: 0; font-size: .78rem; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.unsched-head .count { font-size: .7rem; font-weight: 600; color: var(--muted); background: var(--soft); border-radius: 999px; padding: 0 .45rem; line-height: 1.6; }
+.unsched-tip, .unsched-empty { margin: 0 .35rem .5rem; font-size: .76rem; line-height: 1.4; }
+.unsched-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; max-height: calc(100vh - 470px); min-height: 120px; overflow-y: auto; }
+.unsched-item {
+    display: flex; align-items: center; gap: .45rem; padding: .42rem .55rem; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--panel); color: var(--text); text-decoration: none; font-size: .82rem; cursor: grab;
+    transition: box-shadow .12s, border-color .12s;
+}
+.unsched-item:hover { border-color: var(--faint); box-shadow: 0 1px 3px rgba(15, 15, 15, .08); }
+.unsched-item .todo-mark { color: var(--todo-fg); flex: none; }
+.unsched-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prio-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--faint); }
+.prio-dot.p-high { background: var(--danger); }
+.prio-dot.p-medium { background: var(--warn); }
+.prio-dot.p-low { background: var(--green-fg); }
+.unsched-item.dragging, .ev-todo.dragging { opacity: .45; }
+.ev-todo[draggable="true"] { cursor: grab; }
+.allday-cell.drop { background: var(--primary-soft); box-shadow: inset 0 0 0 2px var(--primary); }
+.todo-drop {
+    position: absolute; left: 2px; right: 2px; height: 22px; margin-top: -1px; z-index: 7; pointer-events: none;
+    display: flex; align-items: center; gap: .3rem; padding: 0 .4rem; border-radius: 5px; font-size: .72rem;
+    background: var(--panel); color: var(--todo-fg); border: 1.5px dashed var(--todo-fg); white-space: nowrap; overflow: hidden;
+}
+.todo-drop strong { font-weight: 600; font-variant-numeric: tabular-nums; }
+
 /* drag to move / resize (calendar) */
 @media (min-width: 701px) { .ev[data-event-id], .week-ev { touch-action: none; } }
 .week-ev .resize { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; cursor: ns-resize; }
