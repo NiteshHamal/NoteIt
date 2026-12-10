@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { eventColor, fmtTime } from '../lib/format';
 import type { CalendarEvent, Item, Occurrence } from '../lib/types';
-import { AlignLeft, Clock, Copy, PenLine, Repeat, Trash2, TriangleAlert, X } from '../components/icons';
+import { AlignLeft, Bell, Clock, Copy, MapPin, PenLine, Repeat, Trash2, TriangleAlert, X } from '../components/icons';
 
 const UNIT: Record<string, [string, string]> = { daily: ['day', 'Daily'], weekly: ['week', 'Weekly'], monthly: ['month', 'Monthly'] };
 
@@ -33,6 +33,13 @@ function whenText(start: string, end: string, allDay = false): string {
     }
     const sameDay = s.toDateString() === e.toDateString() || (e.getTime() - s.getTime() <= 86400000 && e.getHours() === 0 && e.getMinutes() === 0);
     return sameDay ? `${day(s)} · ${fmtTime(s)} – ${fmtTime(e)}` : `${day(s)}, ${fmtTime(s)} – ${day(e)}, ${fmtTime(e)}`;
+}
+
+function reminderText(minutes: number): string {
+    if (minutes === 0) return 'Reminder when it starts';
+    if (minutes % 1440 === 0) return `Reminder ${minutes / 1440} day${minutes > 1440 ? 's' : ''} before`;
+    if (minutes % 60 === 0) return `Reminder ${minutes / 60} hour${minutes > 60 ? 's' : ''} before`;
+    return `Reminder ${minutes} minutes before`;
 }
 
 interface Props {
@@ -73,6 +80,13 @@ export function EventPeek({ occurrence: o, clashesWith, onEdit, onDuplicate, onD
             </div>
             <div className="evpeek-row"><Clock /><span>{whenText(o.start, o.end, o.all_day)}</span></div>
             {event && event.recurrence !== 'none' && <div className="evpeek-row"><Repeat /><span>{repeatText(event)}</span></div>}
+            {(event?.location ?? o.location) && (
+                <div className="evpeek-row"><MapPin />
+                    <a href={'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent((event?.location ?? o.location)!)} target="_blank" rel="noopener noreferrer"
+                        title="Open in Maps">{event?.location ?? o.location}</a>
+                </div>
+            )}
+            {event?.reminder_minutes != null && <div className="evpeek-row"><Bell /><span>{reminderText(event.reminder_minutes)}</span></div>}
             {clashesWith.length > 0 && (
                 <div className="evpeek-row clash"><TriangleAlert /><span>Overlaps {clashesWith.join(', ')}</span></div>
             )}

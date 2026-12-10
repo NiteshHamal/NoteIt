@@ -5,6 +5,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, NavLink, Outlet, useLocation, useMatches, useNavigate } from 'react-router';
+import { EventReminders } from './EventReminders';
 import { useAuth, useUser } from '../context/AuthContext';
 import { useUi } from '../context/UiContext';
 import { useOffline } from '../lib/connection';
@@ -121,6 +122,7 @@ export function AppLayout() {
                 <main id="main-content" tabIndex={-1} className={mainClass}>
                     <SidebarSlotContext.Provider value={slot}>
                         <Outlet />
+                        <EventReminders />
                     </SidebarSlotContext.Provider>
                 </main>
             </div>

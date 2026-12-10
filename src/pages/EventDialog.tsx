@@ -4,7 +4,7 @@ import { Dialog } from '../components/Dialog';
 import { api } from '../lib/api';
 import { COLORS, capitalize, colorFor, fromLocalInput, toLocalInput } from '../lib/format';
 import type { CalendarEvent, Recurrence } from '../lib/types';
-import { CalendarIcon, Check, Clock, Palette, Repeat, Sun, Timer, X } from '../components/icons';
+import { Bell, CalendarIcon, Check, Clock, MapPin, Palette, Repeat, Sun, Timer, X } from '../components/icons';
 
 /** `event` is set when editing; a new event starts from `start` / `end`. */
 export interface EventDraft {
@@ -28,6 +28,12 @@ function allDayRange(first: string, last: string): { starts_at: string | null; e
     return { starts_at: start.toISOString(), ends_at: end.toISOString() };
 }
 
+/** The reminder choices the API accepts (minutes before the start). */
+const REMINDERS: [string, string][] = [
+    ['', 'No reminder'], ['0', 'When it starts'], ['5', '5 minutes before'], ['10', '10 minutes before'], ['15', '15 minutes before'],
+    ['30', '30 minutes before'], ['60', '1 hour before'], ['120', '2 hours before'], ['1440', '1 day before'],
+];
+
 const UNITS: Record<Recurrence, string> = { none: '', daily: 'day(s)', weekly: 'week(s)', monthly: 'month(s)' };
 
 interface Form {
@@ -40,6 +46,8 @@ interface Form {
     description: string;
     color: string | null;
     allDay: boolean;
+    location: string;
+    reminder: string; // '' for none, else minutes
 }
 
 const dateOnly = (value: string) => value.slice(0, 10);
@@ -64,6 +72,8 @@ function formFor(draft: EventDraft): Form {
             description: e?.description ?? '',
             color: e?.color ?? null,
             allDay: true,
+            location: e?.location ?? '',
+            reminder: e?.reminder_minutes != null ? String(e.reminder_minutes) : '',
         };
     }
     return {
@@ -76,6 +86,8 @@ function formFor(draft: EventDraft): Form {
         description: e?.description ?? '',
         color: e?.color ?? null,
         allDay: false,
+        location: e?.location ?? '',
+        reminder: e?.reminder_minutes != null ? String(e.reminder_minutes) : '',
     };
 }
 
@@ -141,10 +153,16 @@ function EventForm({ draft, onClose, onSaved, onDelete }: Props & { draft: Event
             color: form.color,
             ...(form.allDay ? allDayRange(form.start, form.end) : { starts_at: fromLocalInput(form.start), ends_at: fromLocalInput(form.end) }),
             all_day: form.allDay,
+            location: form.location.trim() || null,
+            reminder_minutes: form.reminder === '' ? null : Number(form.reminder),
             recurrence: form.recurrence,
             recurrence_interval: Number(form.interval) || 1,
             recurrence_until: form.recurrence === 'none' ? null : (form.until || null),
         };
+        // asking needs a click, and this is one: let reminders show even when NoteIt is in the background
+        if (form.reminder !== '' && 'Notification' in window && Notification.permission === 'default') {
+            Notification.requestPermission().catch(() => {});
+        }
         try {
             if (editing) await api.patch('/events/' + editing.id, payload);
             else await api.post('/events', payload);
@@ -191,6 +209,14 @@ function EventForm({ draft, onClose, onSaved, onDelete }: Props & { draft: Event
                         ))}
                     </span>
                 </div>
+                <label className="prop"><span className="prop-name"><MapPin /> Location</span>
+                    <input type="text" maxLength={200} placeholder="Add a place" value={form.location} onChange={(e) => set('location', e.target.value)} />
+                </label>
+                <label className="prop"><span className="prop-name"><Bell /> Reminder</span>
+                    <select value={form.reminder} onChange={(e) => set('reminder', e.target.value)}>
+                        {REMINDERS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    </select>
+                </label>
                 <label className="prop"><span className="prop-name"><Repeat /> Repeats</span>
                     <select value={form.recurrence} onChange={(e) => set('recurrence', e.target.value as Recurrence)}>
                         <option value="none">Does not repeat</option>

@@ -954,6 +954,11 @@ dialog::backdrop { background: rgba(15, 15, 15, .25); }
 .qadd-foot { display: flex; justify-content: flex-end; gap: .4rem; margin-top: .6rem; }
 .qadd-foot .btn.primary:disabled { opacity: .5; cursor: default; }
 
+.wk-loc { font-size: .7rem; opacity: .75; overflow: hidden; text-overflow: ellipsis; }
+.agenda-loc { color: var(--muted); font-size: .86em; }
+.evpeek-row a { color: var(--link); text-decoration: none; overflow-wrap: anywhere; }
+.evpeek-row a:hover { text-decoration: underline; }
+
 /* quick look at an event */
 .evpeek-pop { width: min(380px, calc(100vw - 16px)); padding: .45rem .5rem .8rem; }
 .evpeek { position: relative; }

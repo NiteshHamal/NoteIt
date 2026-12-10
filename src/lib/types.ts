@@ -50,6 +50,9 @@ export interface CalendarEvent {
     ends_at: string;
     /** Midnight to midnight (end exclusive); may cover several days. */
     all_day: boolean;
+    location: string | null;
+    /** Minutes before the start to remind; null for none. */
+    reminder_minutes: number | null;
     recurrence: Recurrence;
     recurrence_interval: number;
     recurrence_until: string | null;
@@ -66,6 +69,8 @@ export interface Occurrence {
     is_recurring: boolean;
     color?: string | null;
     all_day?: boolean;
+    location?: string | null;
+    reminder_minutes?: number | null;
 }
 
 export interface Conflict {

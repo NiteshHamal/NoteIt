@@ -61,4 +61,6 @@ export {
     MoveVertical,
     Palette,
     Pencil,
+    Bell,
+    MapPin,
 } from 'lucide-react';

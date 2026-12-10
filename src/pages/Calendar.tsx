@@ -21,6 +21,7 @@ import { useDocumentTitle } from '../lib/useDocumentTitle';
 import { CalendarPlus, Check, ChevronLeft, ChevronRight, CircleHelp, Pencil, EyeOff, Keyboard, MousePointerClick, Move, MoveVertical, Plus, Repeat, TriangleAlert } from '../components/icons';
 import { TodoMark } from '../components/Bits';
 import { Popover } from '../components/Popover';
+import { CALENDAR_CHANGED } from '../components/EventReminders';
 
 const MAX_PER_DAY = 3;
 const HOUR_PX = 48;
@@ -223,7 +224,10 @@ export function Calendar() {
     const period = view === 'week' && narrow ? `${PHONE_DAYS} days` : PERIOD[view];
     const fromIso = from.toISOString();
     const toIso = to.toISOString();
-    const reload = useCallback(() => setReloads((n) => n + 1), []);
+    const reload = useCallback(() => {
+        setReloads((n) => n + 1);
+        window.dispatchEvent(new Event(CALENDAR_CHANGED)); // reminders pick up the change
+    }, []);
 
     // ---- loading ------------------------------------------------------------------------------
 
@@ -833,6 +837,7 @@ export function Calendar() {
                 <strong>{clash && <TriangleAlert className="wk-warn" aria-label="overlaps another event" />}{o.title}{o.is_recurring ? ' ↻' : ''}</strong>
                 {/* short blocks keep the whole width for the name; the time is in the tooltip (and shown while dragging) */}
                 {(!short || !interactive) && <span>{label}</span>}
+                {!short && o.location && (Number(style.height) || 0) >= 56 && <span className="wk-loc">{o.location}</span>}
                 <span className="resize" aria-hidden="true" />
             </button>
         );
@@ -1008,7 +1013,7 @@ export function Calendar() {
                         ? <span className="agenda-time">All day</span>
                         : <span className="agenda-time">{fmtTime(o.start)}<small>{fmtTime(o.end)}</small></span>}
                     <span className="dot" />
-                    <span className="agenda-title">{o.title}{o.is_recurring && <> <span className="muted">↻</span></>}</span>
+                    <span className="agenda-title">{o.title}{o.is_recurring && <> <span className="muted">↻</span></>}{o.location && <span className="agenda-loc"> · {o.location}</span>}</span>
                     {clash && <span className="ev-warn" title="Overlaps another event"><TriangleAlert aria-label="overlaps another event" /></span>}
                 </button>
             </li>
