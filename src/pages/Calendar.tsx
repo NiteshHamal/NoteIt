@@ -15,6 +15,7 @@ import { colorFor, dayKey, dayLabel, fmtDay, fmtShortTime, fmtTime, parseDayKey 
 import { useShortcuts } from '../lib/shortcuts';
 import type { CalendarEvent, CalendarWindow, Item, Occurrence, Page, Todo } from '../lib/types';
 import { EventDialog, type EventDraft } from './EventDialog';
+import { EventPeek } from './EventPeek';
 import { useDocumentTitle } from '../lib/useDocumentTitle';
 import { ChevronLeft, ChevronRight, CircleHelp, EyeOff, Keyboard, MousePointerClick, Move, MoveVertical, Plus, Repeat, TriangleAlert } from '../components/icons';
 import { TodoMark } from '../components/Bits';
@@ -162,6 +163,7 @@ export function Calendar() {
     const [hideRepeats, setHideRepeats] = useState(() => localStorage.getItem(REPEATS_KEY) === '1');
     const [draft, setDraft] = useState<EventDraft | null>(null);
     const [clashAnchor, setClashAnchor] = useState<HTMLButtonElement | null>(null);
+    const [peek, setPeek] = useState<{ o: Occurrence; anchor: HTMLElement } | null>(null);
     const [moreDay, setMoreDay] = useState<{ key: string; anchor: HTMLElement } | null>(null);
     const [drag, setDrag] = useState<DragView | null>(null);
     const [unscheduled, setUnscheduled] = useState<Todo[]>([]);
@@ -344,11 +346,23 @@ export function Calendar() {
         setView('agenda', parseDayKey(key)!);
     }
 
-    function openOccurrence(event: ReactMouseEvent, o: Occurrence) {
+    /** Clicking an event shows the quick look next to it; Edit opens the full dialog. */
+    function openOccurrence(event: ReactMouseEvent<HTMLElement>, o: Occurrence) {
         event.stopPropagation();
         if (narrow && view === 'month') openDayInList(dayKey(new Date(o.start)));
-        else editEvent(o.event_id);
+        else setPeek(peek && occKey(peek.o) === occKey(o) ? null : { o, anchor: event.currentTarget });
     }
+
+    /** Titles of the events an occurrence overlaps. */
+    const clashesWith = (o: Occurrence) => data.conflicts
+        .filter((c) => occKey(c.first) === occKey(o) || occKey(c.second) === occKey(o))
+        .map((c) => (occKey(c.first) === occKey(o) ? c.second.title : c.first.title));
+
+    const peekActions = {
+        onEdit: (event: CalendarEvent) => { setPeek(null); setDraft({ event }); },
+        onDuplicate: (event: CalendarEvent) => { setPeek(null); setDraft({ event: null, copy: event }); },
+        onDelete: (event: CalendarEvent) => { setPeek(null); deleteEvent(event); },
+    };
 
     // ---- drag to move / resize ----------------------------------------------------------
 
@@ -839,7 +853,7 @@ export function Calendar() {
         const clash = clashKeys.has(occKey(o));
         return (
             <li key={occKey(o)}>
-                <button type="button" className={`agenda-row c-${colorFor(o.event_id)}${clash ? ' clash' : ''}`} onClick={() => editEvent(o.event_id)}>
+                <button type="button" className={`agenda-row c-${colorFor(o.event_id)}${clash ? ' clash' : ''}`} onClick={(e) => openOccurrence(e, o)}>
                     <span className="agenda-time">{fmtTime(o.start)}<small>{fmtTime(o.end)}</small></span>
                     <span className="dot" />
                     <span className="agenda-title">{o.title}{o.is_recurring && <> <span className="muted">↻</span></>}</span>
@@ -1034,6 +1048,12 @@ export function Calendar() {
                 onDelete={deleteEvent}
             />
             </section>
+
+            {peek && (
+                <Popover anchor={peek.anchor} className="evpeek-pop" role="dialog" onClose={() => setPeek(null)}>
+                    <EventPeek key={occKey(peek.o)} occurrence={peek.o} clashesWith={clashesWith(peek.o)} {...peekActions} onClose={() => setPeek(null)} />
+                </Popover>
+            )}
 
             {moreDay && (() => {
                 const date = parseDayKey(moreDay.key)!;

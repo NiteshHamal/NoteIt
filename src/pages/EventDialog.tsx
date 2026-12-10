@@ -11,6 +11,10 @@ export interface EventDraft {
     event: CalendarEvent | null;
     start?: Date;
     end?: Date;
+    /** Start a new event as a copy of this one (Duplicate). */
+    copy?: CalendarEvent;
+    /** Title typed in the quick-add box before asking for more options. */
+    title?: string;
 }
 
 const UNITS: Record<Recurrence, string> = { none: '', daily: 'day(s)', weekly: 'week(s)', monthly: 'month(s)' };
@@ -26,9 +30,9 @@ interface Form {
 }
 
 function formFor(draft: EventDraft): Form {
-    const e = draft.event;
+    const e = draft.event ?? draft.copy ?? null;
     return {
-        title: e?.title ?? '',
+        title: e?.title ?? draft.title ?? '',
         start: e ? toLocalInput(e.starts_at) : draft.start ? toLocalInput(draft.start) : '',
         end: e ? toLocalInput(e.ends_at) : draft.end ? toLocalInput(draft.end) : '',
         recurrence: e?.recurrence ?? 'none',
@@ -48,7 +52,7 @@ interface Props {
 export function EventDialog({ draft, onClose, onSaved, onDelete }: Props) {
     return (
         <Dialog open={!!draft} onClose={onClose} className="modal" labelledBy="event-title">
-            {draft && <EventForm key={draft.event?.id ?? 'new'} draft={draft} onClose={onClose} onSaved={onSaved} onDelete={onDelete} />}
+            {draft && <EventForm key={draft.event?.id ?? (draft.copy ? 'copy' + draft.copy.id : 'new')} draft={draft} onClose={onClose} onSaved={onSaved} onDelete={onDelete} />}
         </Dialog>
     );
 }
@@ -97,7 +101,7 @@ function EventForm({ draft, onClose, onSaved, onDelete }: Props & { draft: Event
     return (
         <form autoComplete="off" onSubmit={submit}>
             <div className="modal-head">
-                <span className="muted small">{editing ? 'Edit event' : 'New event'}</span>
+                <span className="muted small">{editing ? 'Edit event' : draft.copy ? 'Duplicate event' : 'New event'}</span>
                 <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}><X /></button>
             </div>
 
