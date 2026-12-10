@@ -191,7 +191,8 @@ export function Calendar() {
     // week view: dragging over empty time to start an event there
     const [select, setSelect] = useState<{ day: string; from: number; to: number; live: boolean } | null>(null);
     const selectStart = useRef<{ day: string; col: HTMLElement; at: number; y: number; moving: boolean; from: number; to: number } | null>(null);
-    const [, setTick] = useState(0);
+    const [nowMs, setNowMs] = useState(() => Date.now()); // ticks every 30 s: now line, Up next countdown
+    const [today, setToday] = useState<Occurrence[]>([]); // today's events, whatever is on screen
 
     const dragStart = useRef<DragStart | null>(null);
     const weekScroll = useRef<HTMLDivElement>(null);
@@ -216,6 +217,17 @@ export function Calendar() {
         return () => { cancelled = true; };
     }, [fromIso, toIso, reloads]);
 
+    // today's events for the Up next card (the calendar may be showing another month)
+    const todayStamp = dayKey(new Date(nowMs));
+    useEffect(() => {
+        let cancelled = false;
+        const from = parseDayKey(todayStamp)!;
+        api.get<Item<CalendarWindow>>('/calendar' + qs({ from: from.toISOString(), to: addDays(from, 1).toISOString() }))
+            .then((response) => { if (!cancelled) setToday(response.data.events); })
+            .catch(() => { /* the card just stays as it was */ });
+        return () => { cancelled = true; };
+    }, [todayStamp, reloads]);
+
     // open to-dos without a due date, for the side panel
     useEffect(() => {
         let cancelled = false;
@@ -239,7 +251,7 @@ export function Calendar() {
 
     // keep the "now" line moving
     useEffect(() => {
-        const timer = window.setInterval(() => setTick((n) => n + 1), 5 * 60 * 1000);
+        const timer = window.setInterval(() => setNowMs(Date.now()), 30 * 1000);
         return () => window.clearInterval(timer);
     }, []);
 
@@ -797,7 +809,7 @@ export function Calendar() {
     function renderWeek() {
         const start = weekStart(focus);
         const days = [...Array(7)].map((_, i) => addDays(start, i));
-        const now = new Date();
+        const now = new Date(nowMs);
         const dragged = drag ? data.events.find((o) => occKey(o) === drag.key) : undefined;
 
         return (
@@ -975,6 +987,38 @@ export function Calendar() {
         );
     }
 
+    /** Side panel: what is on now, or next, today, with a countdown. */
+    function renderUpNext() {
+        const left = today
+            .filter((o) => !hidden.has(o.event_id) && ms(o.end) > nowMs)
+            .sort((a, b) => ms(a.start) - ms(b.start));
+        const minutes = (until: number) => {
+            const m = Math.max(1, Math.round((until - nowMs) / 60000));
+            return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ' ' + (m % 60) + ' min' : ''}`;
+        };
+        if (!left.length) {
+            return (
+                <div className="upnext empty">
+                    <span className="upnext-label">Today</span>
+                    <span className="upnext-free">Nothing else on today.</span>
+                </div>
+            );
+        }
+        const [first, ...rest] = left;
+        const now = ms(first.start) <= nowMs;
+        return (
+            <div className={`upnext c-${eventColor(first)}`}>
+                <span className="upnext-label">{now ? <><span className="live-dot" aria-hidden="true" /> Happening now</> : 'Up next'}</span>
+                <button type="button" className="upnext-ev" onClick={(e) => setPeek({ o: first, anchor: e.currentTarget })}>
+                    <strong>{first.title}</strong>
+                    <span>{fmtTime(first.start)} – {fmtTime(first.end)}</span>
+                </button>
+                <span className="upnext-count">{now ? 'Ends in ' + minutes(ms(first.end)) : 'Starts in ' + minutes(ms(first.start))}</span>
+                {rest.length > 0 && <span className="upnext-more">{rest.length} more later today</span>}
+            </div>
+        );
+    }
+
     /** Beside the list: the chosen event, or a short summary of the month. */
     function renderListDetail() {
         const pick = listPick && data.events.find((o) => occKey(o) === occKey(listPick));
@@ -1012,6 +1056,7 @@ export function Calendar() {
             {view !== 'agenda' && ( // the list view has no drop targets, so it gets the full width
                 <aside className="cal-side" aria-label="To-dos to schedule">
                     <button type="button" className="btn primary cal-create" onClick={newEvent}><Plus /> New event</button>
+                    {renderUpNext()}
                     {colorCounts.length > 0 && (
                         <section className="legend" aria-labelledby="legend-h">
                             <div className="unsched-head"><h2 id="legend-h">Colours</h2></div>
