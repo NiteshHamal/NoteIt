@@ -7,7 +7,7 @@
  * In week view, drag down an empty column to start a new event over that time range.
  * URL: ?date=2026-12-04 opens that date, ?event=<id> opens an event, ?new=1 starts a new one.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type TouchEvent as ReactTouchEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useUi } from '../context/UiContext';
 import { api, qs } from '../lib/api';
@@ -51,7 +51,14 @@ const weekStart = (d: Date) => addDays(startOfDay(d), -((d.getDay() + 6) % 7));
 const occKey = (o: Occurrence) => o.event_id + '|' + o.start;
 const ms = (iso: string) => new Date(iso).getTime();
 
-function rangeFor(view: View, focus: Date): { from: Date; to: Date } {
+/** Phones show three days instead of a squeezed week. */
+const PHONE_DAYS = 3;
+
+function rangeFor(view: View, focus: Date, phone = false): { from: Date; to: Date } {
+    if (view === 'week' && phone) {
+        const from = startOfDay(focus);
+        return { from, to: addDays(from, PHONE_DAYS) };
+    }
     if (view === 'day') {
         const from = startOfDay(focus);
         return { from, to: addDays(from, 1) };
@@ -210,7 +217,8 @@ export function Calendar() {
 
     if (select && !select.live && !draft && !quick) setSelect(null);
 
-    const { from, to } = rangeFor(view, focus);
+    const { from, to } = rangeFor(view, focus, narrow);
+    const period = view === 'week' && narrow ? `${PHONE_DAYS} days` : PERIOD[view];
     const fromIso = from.toISOString();
     const toIso = to.toISOString();
     const reload = useCallback(() => setReloads((n) => n + 1), []);
@@ -322,9 +330,26 @@ export function Calendar() {
 
     function step(direction: number) {
         setSlideDir(direction);
-        setFocus((f) => (view === 'week' ? addDays(f, 7 * direction)
+        setFocus((f) => (view === 'week' ? addDays(f, (narrow ? PHONE_DAYS : 7) * direction)
             : view === 'day' ? addDays(f, direction)
                 : new Date(f.getFullYear(), f.getMonth() + direction, 1)));
+    }
+
+    // phones and tablets: swipe left / right to page
+    const swipe = useRef<{ x: number; y: number; t: number } | null>(null);
+    function swipeStart(event: ReactTouchEvent) {
+        const touch = event.touches[0];
+        swipe.current = event.touches.length === 1 ? { x: touch.clientX, y: touch.clientY, t: event.timeStamp } : null;
+    }
+    function swipeEnd(event: ReactTouchEvent) {
+        const start = swipe.current;
+        swipe.current = null;
+        if (!start) return;
+        const touch = event.changedTouches[0];
+        const dx = touch.clientX - start.x;
+        const dy = touch.clientY - start.y;
+        // a quick, clearly sideways flick (not a scroll or a drag of something)
+        if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.6 && event.timeStamp - start.t < 700) step(dx < 0 ? 1 : -1);
     }
 
     function goToday() {
@@ -751,8 +776,8 @@ export function Calendar() {
     const title = view === 'day' ? (
         <><strong>{focus.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}</strong> {focus.getFullYear()}</>
     ) : view === 'week' ? (() => {
-        const start = weekStart(focus);
-        const end = addDays(start, 6);
+        const start = narrow ? startOfDay(focus) : weekStart(focus);
+        const end = addDays(start, narrow ? PHONE_DAYS - 1 : 6);
         const same = start.getMonth() === end.getMonth();
         return <><strong>{start.toLocaleDateString([], { month: same ? 'long' : 'short' })}{same ? '' : ' – ' + end.toLocaleDateString([], { month: 'short' })}</strong> {end.getFullYear()}</>;
     })() : <><strong>{focus.toLocaleDateString([], { month: 'long' })}</strong> {focus.getFullYear()}</>;
@@ -843,8 +868,10 @@ export function Calendar() {
     }
 
     function renderWeek() {
-        // week: Monday to Sunday; day: just the focused day
-        const days = view === 'day' ? [startOfDay(focus)] : [...Array(7)].map((_, i) => addDays(weekStart(focus), i));
+        // week: Monday to Sunday (phones: three days from the focused one); day: just the focused day
+        const days = view === 'day' ? [startOfDay(focus)]
+            : narrow ? [...Array(PHONE_DAYS)].map((_, i) => addDays(startOfDay(focus), i))
+                : [...Array(7)].map((_, i) => addDays(weekStart(focus), i));
         const now = new Date(nowMs);
         const dragged = drag ? data.events.find((o) => occKey(o) === drag.key) : undefined;
 
@@ -1039,12 +1066,12 @@ export function Calendar() {
                     {filtered ? (
                         <>
                             <strong>Everything here is hidden</strong>
-                            <span className="muted small">The Repeating or colour filters are hiding this {PERIOD[view]}’s events.</span>
+                            <span className="muted small">The Repeating or colour filters are hiding this {period}’s events.</span>
                             <button type="button" className="btn small" onClick={showAll}>Show everything</button>
                         </>
                     ) : (
                         <>
-                            <strong>Nothing planned this {PERIOD[view]}</strong>
+                            <strong>Nothing planned {view === 'week' && narrow ? 'in these ' + period : 'this ' + period}</strong>
                             <span className="muted small">Click any {view === 'month' ? 'day' : 'time'} to add something{view !== 'month' ? ', or drag over the hours you want' : ''}.</span>
                             <button type="button" className="btn primary small" onClick={newEvent}><Plus /> Create an event</button>
                         </>
@@ -1191,8 +1218,8 @@ export function Calendar() {
                 <div className="cal-nav">
                     <button type="button" className="btn small" onClick={goToday}>Today</button>
                     <div className="cal-arrows">
-                        <button type="button" className="icon-btn" aria-label={'Previous ' + PERIOD[view]} onClick={() => step(-1)}><ChevronLeft /></button>
-                        <button type="button" className="icon-btn" aria-label={'Next ' + PERIOD[view]} onClick={() => step(1)}><ChevronRight /></button>
+                        <button type="button" className="icon-btn" aria-label={'Previous ' + period} onClick={() => step(-1)}><ChevronLeft /></button>
+                        <button type="button" className="icon-btn" aria-label={'Next ' + period} onClick={() => step(1)}><ChevronRight /></button>
                     </div>
                     <h1 className="cal-title">{title}</h1>
                     {conflicts.length > 0 && (
@@ -1204,7 +1231,7 @@ export function Calendar() {
                 </div>
                 {clashAnchor && conflicts.length > 0 && (
                     <Popover anchor={clashAnchor} className="clash-pop" onClose={() => setClashAnchor(null)}>
-                        <div className="menu-title">Overlapping events this {PERIOD[view]}</div>
+                        <div className="menu-title">Overlapping events {view === 'week' && narrow ? 'in these ' + period : 'this ' + period}</div>
                         {conflicts.map((c) => (
                             <button key={occKey(c.first) + occKey(c.second)} type="button" onClick={() => { setClashAnchor(null); editEvent(c.first.event_id); }}>
                                 <span className="clash-item">
@@ -1219,14 +1246,14 @@ export function Calendar() {
                     {(repeatCount > 0 || hideRepeats) && (
                         <button type="button" className={'btn small filter-btn' + (hideRepeats ? ' on' : '')} aria-pressed={hideRepeats} onClick={toggleRepeats}
                             title={hideRepeats ? 'Show repeating events again' : 'Hide repeating events (like a daily standup) so one-off plans stand out'}>
-                            {hideRepeats ? <EyeOff /> : <Repeat />} {hideRepeats ? 'Repeating hidden' : 'Repeating'}
+                            {hideRepeats ? <EyeOff /> : <Repeat />} <span className="filter-label">{hideRepeats ? 'Repeating hidden' : 'Repeating'}</span>
                         </button>
                     )}
                     <div className="seg" role="group" aria-label="View">
                         {VIEWS.map((v) => (
                             <button key={v} type="button" className={'seg-btn' + (view === v ? ' active' : '')} aria-pressed={view === v}
                                 onClick={() => v !== view && setView(v)}>
-                                {VIEW_LABEL[v]}
+                                {v === 'week' && narrow ? `${PHONE_DAYS} days` : VIEW_LABEL[v]}
                             </button>
                         ))}
                     </div>
@@ -1235,13 +1262,13 @@ export function Calendar() {
                         onClick={(e) => { setHelpAnchor(helpAnchor ? null : e.currentTarget); dismissTip(); }}>
                         <CircleHelp />
                     </button>
-                    <button type="button" className="btn primary small cal-new-top" onClick={newEvent}><Plus /> New event</button>
+                    <button type="button" className="btn primary small cal-new-top" onClick={newEvent} aria-label="New event"><Plus /> <span className="new-label">New event</span></button>
                 </div>
             </header>
 
             {error && <p className="error">{error}</p>}
 
-            <div ref={viewRef} className="cal-view">
+            <div ref={viewRef} className="cal-view" onTouchStart={swipeStart} onTouchEnd={swipeEnd}>
                 {view !== 'agenda' && renderEmpty()}
                 {view === 'month' ? renderMonth() : view === 'week' || view === 'day' ? renderWeek() : (
                     <div className="cal-listwrap">

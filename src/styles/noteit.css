@@ -1075,8 +1075,16 @@ dialog::backdrop { background: rgba(15, 15, 15, .25); }
     .ev.rec { background: var(--c-solid); opacity: .4; }
     .ev.clash { background: var(--danger); opacity: 1; }
     .ev > * { display: none; }
-    .ev-todo { height: 5px; padding: 0; font-size: 0; border: 1.5px solid var(--warn); border-radius: 3px; }
-    .ev-todo > * { display: none; }
+    .cal-day .ev-todo { height: 5px; padding: 0; font-size: 0; border: 1.5px solid var(--warn); border-radius: 3px; }
+    .cal-day .ev-todo > * { display: none; }
+    /* toolbar on one line under the title: icon-only Repeating and New event */
+    .cal-top { gap: .5rem; }
+    .cal-controls { width: 100%; flex-wrap: nowrap; gap: .35rem; }
+    .cal-controls .seg { flex: 1; min-width: 0; }
+    .cal-controls .seg-btn { flex: 1; justify-content: center; padding-left: .3rem; padding-right: .3rem; }
+    .filter-btn { padding: .3rem .5rem; }
+    .filter-label, .new-label { display: none; }
+    .cal-new-top { padding: .3rem .55rem; }
     .ev-more { font-size: .62rem; padding: 0; text-align: center; }
     .cal-title { font-size: 1.25rem; }
     .cal-hint { display: none; }
