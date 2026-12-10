@@ -4,7 +4,7 @@
  */
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
-import { colorFor, fmtTime } from '../lib/format';
+import { eventColor, fmtTime } from '../lib/format';
 import type { CalendarEvent, Item, Occurrence } from '../lib/types';
 import { AlignLeft, Clock, Copy, PenLine, Repeat, Trash2, TriangleAlert, X } from '../components/icons';
 
@@ -55,7 +55,7 @@ export function EventPeek({ occurrence: o, clashesWith, onEdit, onDuplicate, onD
     const act = (run: (event: CalendarEvent) => void) => () => { if (event) run(event); };
 
     return (
-        <div className={`evpeek c-${colorFor(o.event_id)}`}>
+        <div className={`evpeek c-${eventColor(o)}`}>
             <div className="evpeek-actions">
                 <button type="button" className="icon-btn" aria-label="Edit event" title="Edit" disabled={!event} onClick={act(onEdit)} autoFocus><PenLine /></button>
                 <button type="button" className="icon-btn" aria-label="Duplicate event" title="Duplicate" disabled={!event} onClick={act(onDuplicate)}><Copy /></button>

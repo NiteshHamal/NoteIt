@@ -44,6 +44,8 @@ export interface CalendarEvent {
     id: number;
     title: string;
     description: string | null;
+    /** A palette name, or null for one chosen from the id. */
+    color: string | null;
     starts_at: string;
     ends_at: string;
     recurrence: Recurrence;
@@ -60,6 +62,7 @@ export interface Occurrence {
     start: string;
     end: string;
     is_recurring: boolean;
+    color?: string | null;
 }
 
 export interface Conflict {

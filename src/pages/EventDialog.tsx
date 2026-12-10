@@ -2,9 +2,9 @@
 import { useState, type FormEvent } from 'react';
 import { Dialog } from '../components/Dialog';
 import { api } from '../lib/api';
-import { fromLocalInput, toLocalInput } from '../lib/format';
+import { COLORS, capitalize, colorFor, fromLocalInput, toLocalInput } from '../lib/format';
 import type { CalendarEvent, Recurrence } from '../lib/types';
-import { CalendarIcon, Clock, Repeat, Timer, X } from '../components/icons';
+import { CalendarIcon, Check, Clock, Palette, Repeat, Timer, X } from '../components/icons';
 
 /** `event` is set when editing; a new event starts from `start` / `end`. */
 export interface EventDraft {
@@ -27,6 +27,7 @@ interface Form {
     interval: number;
     until: string;
     description: string;
+    color: string | null;
 }
 
 function formFor(draft: EventDraft): Form {
@@ -39,6 +40,7 @@ function formFor(draft: EventDraft): Form {
         interval: e?.recurrence_interval ?? 1,
         until: e?.recurrence_until ? e.recurrence_until.slice(0, 10) : '',
         description: e?.description ?? '',
+        color: e?.color ?? null,
     };
 }
 
@@ -81,6 +83,7 @@ function EventForm({ draft, onClose, onSaved, onDelete }: Props & { draft: Event
         const payload = {
             title: form.title.trim(),
             description: form.description.trim() || null,
+            color: form.color,
             starts_at: fromLocalInput(form.start),
             ends_at: fromLocalInput(form.end),
             recurrence: form.recurrence,
@@ -115,6 +118,20 @@ function EventForm({ draft, onClose, onSaved, onDelete }: Props & { draft: Event
                 <label className="prop"><span className="prop-name"><Timer /> Ends</span>
                     <input type="datetime-local" required value={form.end} onChange={(e) => set('end', e.target.value)} />
                 </label>
+                <div className="prop"><span className="prop-name" id="event-colour"><Palette /> Colour</span>
+                    <span className="swatches" role="radiogroup" aria-labelledby="event-colour">
+                        <button type="button" role="radio" aria-checked={form.color === null} title="Automatic"
+                            className={`swatch auto c-${colorFor(editing?.id ?? 0)}`} onClick={() => set('color', null)}>
+                            {form.color === null && <Check />}<span className="sr-only">Automatic</span>
+                        </button>
+                        {COLORS.map((c) => (
+                            <button key={c} type="button" role="radio" aria-checked={form.color === c} title={capitalize(c)}
+                                className={`swatch c-${c}`} onClick={() => set('color', c)}>
+                                {form.color === c && <Check />}<span className="sr-only">{capitalize(c)}</span>
+                            </button>
+                        ))}
+                    </span>
+                </div>
                 <label className="prop"><span className="prop-name"><Repeat /> Repeats</span>
                     <select value={form.recurrence} onChange={(e) => set('recurrence', e.target.value as Recurrence)}>
                         <option value="none">Does not repeat</option>

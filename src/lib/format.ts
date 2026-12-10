@@ -92,9 +92,15 @@ export function countWords(markdown: string): number {
 export const readingMinutes = (words: number): number => (words ? Math.max(1, Math.round(words / 220)) : 0);
 
 /** Stable soft colour for an event, so every occurrence of a series looks the same. */
-const COLORS = ['blue', 'purple', 'green', 'orange', 'pink', 'teal', 'brown', 'red'];
+/** The app's palette (CSS classes c-<name>); events may be given one of these. */
+export const COLORS = ['blue', 'purple', 'green', 'orange', 'pink', 'teal', 'brown', 'red'];
 export function colorFor(id: number): string {
     return COLORS[Math.abs(Number(id) || 0) % COLORS.length];
+}
+
+/** An event's colour: the one picked for it, else one chosen from its id. */
+export function eventColor(event: { event_id?: number; id?: number; color?: string | null }): string {
+    return event.color && COLORS.includes(event.color) ? event.color : colorFor(event.event_id ?? event.id ?? 0);
 }
 
 export const capitalize = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);

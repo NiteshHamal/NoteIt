@@ -11,14 +11,14 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Link, useSearchParams } from 'react-router';
 import { useUi } from '../context/UiContext';
 import { api, qs } from '../lib/api';
-import { colorFor, dayKey, dayLabel, fmtDay, fmtShortTime, fmtTime, parseDayKey } from '../lib/format';
+import { COLORS, capitalize, dayKey, eventColor, dayLabel, fmtDay, fmtShortTime, fmtTime, parseDayKey } from '../lib/format';
 import { useShortcuts } from '../lib/shortcuts';
 import type { CalendarEvent, CalendarWindow, Item, Occurrence, Page, Todo } from '../lib/types';
 import { EventDialog, type EventDraft } from './EventDialog';
 import { EventPeek } from './EventPeek';
 import { QuickAdd } from './QuickAdd';
 import { useDocumentTitle } from '../lib/useDocumentTitle';
-import { ChevronLeft, ChevronRight, CircleHelp, EyeOff, Keyboard, MousePointerClick, Move, MoveVertical, Plus, Repeat, TriangleAlert } from '../components/icons';
+import { Check, ChevronLeft, ChevronRight, CircleHelp, Pencil, EyeOff, Keyboard, MousePointerClick, Move, MoveVertical, Plus, Repeat, TriangleAlert } from '../components/icons';
 import { TodoMark } from '../components/Bits';
 import { Popover } from '../components/Popover';
 
@@ -28,6 +28,12 @@ const SNAP_MIN = 15;
 const VIEW_KEY = 'noteit.calView';
 const TIP_KEY = 'noteit.calTipSeen';
 const REPEATS_KEY = 'noteit.calHideRepeats';
+const HIDDEN_COLORS_KEY = 'noteit.calHiddenColors';
+const COLOR_NAMES_KEY = 'noteit.calColorNames';
+
+function readJson<T>(key: string, fallback: T): T {
+    try { return JSON.parse(localStorage.getItem(key) ?? '') as T; } catch { return fallback; }
+}
 const VIEWS = ['month', 'week', 'agenda'] as const;
 type View = typeof VIEWS[number];
 
@@ -168,6 +174,9 @@ export function Calendar() {
     const [reloads, setReloads] = useState(0);
     const [hidden, setHidden] = useState<Set<number>>(new Set());
     const [hideRepeats, setHideRepeats] = useState(() => localStorage.getItem(REPEATS_KEY) === '1');
+    const [hiddenColors, setHiddenColors] = useState<string[]>(() => readJson(HIDDEN_COLORS_KEY, []));
+    const [colorNames, setColorNames] = useState<Record<string, string>>(() => readJson(COLOR_NAMES_KEY, {}));
+    const [renaming, setRenaming] = useState<string | null>(null);
     const [draft, setDraft] = useState<EventDraft | null>(null);
     const [clashAnchor, setClashAnchor] = useState<HTMLButtonElement | null>(null);
     const [peek, setPeek] = useState<{ o: Occurrence; anchor: HTMLElement } | null>(null);
@@ -235,13 +244,36 @@ export function Calendar() {
     }, []);
 
     const data = useMemo(() => {
-        const visible = (o: Occurrence) => !hidden.has(o.event_id) && !(hideRepeats && o.is_recurring);
+        const visible = (o: Occurrence) => !hidden.has(o.event_id) && !(hideRepeats && o.is_recurring) && !hiddenColors.includes(eventColor(o));
         return {
             ...loaded,
             events: loaded.events.filter(visible),
             conflicts: loaded.conflicts.filter((c) => visible(c.first) && visible(c.second)),
         };
-    }, [loaded, hidden, hideRepeats]);
+    }, [loaded, hidden, hideRepeats, hiddenColors]);
+
+    // colours in use (events, not repeats), for the legend
+    const colorCounts = useMemo(() => {
+        const seen = new Map<number, string>();
+        loaded.events.forEach((o) => { if (!hidden.has(o.event_id)) seen.set(o.event_id, eventColor(o)); });
+        const counts: Record<string, number> = {};
+        seen.forEach((c) => { counts[c] = (counts[c] ?? 0) + 1; });
+        return COLORS.filter((c) => counts[c] || hiddenColors.includes(c)).map((c) => ({ color: c, count: counts[c] ?? 0 }));
+    }, [loaded, hidden, hiddenColors]);
+
+    function toggleColor(color: string) {
+        const next = hiddenColors.includes(color) ? hiddenColors.filter((c) => c !== color) : [...hiddenColors, color];
+        setHiddenColors(next);
+        try { localStorage.setItem(HIDDEN_COLORS_KEY, JSON.stringify(next)); } catch { /* private mode */ }
+    }
+
+    function nameColor(color: string, name: string) {
+        const next = { ...colorNames };
+        if (name.trim()) next[color] = name.trim().slice(0, 30); else delete next[color];
+        setColorNames(next);
+        setRenaming(null);
+        try { localStorage.setItem(COLOR_NAMES_KEY, JSON.stringify(next)); } catch { /* private mode */ }
+    }
     const repeatCount = useMemo(() => new Set(loaded.events.filter((o) => o.is_recurring).map((o) => o.event_id)).size, [loaded]);
 
     function toggleRepeats() {
@@ -682,7 +714,7 @@ export function Calendar() {
     const eventChip = (o: Occurrence) => {
         const clash = clashKeys.has(occKey(o));
         return (
-            <button key={occKey(o)} type="button" className={`ev c-${colorFor(o.event_id)}${o.is_recurring ? ' rec' : ''}${clash ? ' clash' : ''}${drag?.key === occKey(o) ? ' dragging' : ''}`}
+            <button key={occKey(o)} type="button" className={`ev c-${eventColor(o)}${o.is_recurring ? ' rec' : ''}${clash ? ' clash' : ''}${drag?.key === occKey(o) ? ' dragging' : ''}`}
                 title={chipTitle(o)} onPointerDown={(e) => startDrag(e, o)} onClick={(e) => openOccurrence(e, o)}>
                 <span className="ev-dot" aria-hidden="true" />
                 <span className="ev-name">{o.title}</span>
@@ -699,7 +731,7 @@ export function Calendar() {
     }) => {
         const short = (Number(style.height) || 0) < 38;
         return (
-            <button key={key} type="button" className={`week-ev c-${colorFor(o.event_id)}${clash ? ' clash' : ''}${short ? ' short' : ''}${stacked ? ' stacked' : ''}${dragging ? ' dragging' : ''}`}
+            <button key={key} type="button" className={`week-ev c-${eventColor(o)}${clash ? ' clash' : ''}${short ? ' short' : ''}${stacked ? ' stacked' : ''}${dragging ? ' dragging' : ''}`}
                 style={style} title={chipTitle(o)}
                 onPointerDown={interactive ? (e) => startDrag(e, o) : undefined}
                 onClick={interactive ? (e) => openOccurrence(e, o) : undefined}>
@@ -872,7 +904,7 @@ export function Calendar() {
         const clash = clashKeys.has(occKey(o));
         return (
             <li key={occKey(o)}>
-                <button type="button" className={`agenda-row c-${colorFor(o.event_id)}${clash ? ' clash' : ''}${listPick && occKey(listPick) === occKey(o) ? ' selected' : ''}`}
+                <button type="button" className={`agenda-row c-${eventColor(o)}${clash ? ' clash' : ''}${listPick && occKey(listPick) === occKey(o) ? ' selected' : ''}`}
                     aria-current={listPick && occKey(listPick) === occKey(o) ? 'true' : undefined} onClick={(e) => openOccurrence(e, o)}>
                     <span className="agenda-time">{fmtTime(o.start)}<small>{fmtTime(o.end)}</small></span>
                     <span className="dot" />
@@ -980,6 +1012,41 @@ export function Calendar() {
             {view !== 'agenda' && ( // the list view has no drop targets, so it gets the full width
                 <aside className="cal-side" aria-label="To-dos to schedule">
                     <button type="button" className="btn primary cal-create" onClick={newEvent}><Plus /> New event</button>
+                    {colorCounts.length > 0 && (
+                        <section className="legend" aria-labelledby="legend-h">
+                            <div className="unsched-head"><h2 id="legend-h">Colours</h2></div>
+                            <ul>
+                                {colorCounts.map(({ color, count }) => {
+                                    const name = colorNames[color] ?? capitalize(color);
+                                    const shown = !hiddenColors.includes(color);
+                                    return (
+                                        <li key={color} className={`legend-row c-${color}${shown ? '' : ' off'}`}>
+                                            {renaming === color ? (
+                                                <input className="legend-input" autoFocus defaultValue={colorNames[color] ?? ''} placeholder={capitalize(color)} maxLength={30}
+                                                    aria-label={'Name for ' + color}
+                                                    onBlur={(e) => nameColor(color, e.target.value)}
+                                                    onKeyDown={(e) => {
+                                                        if (e.key === 'Enter') nameColor(color, e.currentTarget.value);
+                                                        if (e.key === 'Escape') { e.stopPropagation(); setRenaming(null); }
+                                                    }} />
+                                            ) : (
+                                                <button type="button" className="legend-toggle" role="checkbox" aria-checked={shown}
+                                                    title={(shown ? 'Hide ' : 'Show ') + name + ' events'} onClick={() => toggleColor(color)}>
+                                                    <span className="legend-box">{shown && <Check />}</span>
+                                                    <span className="legend-name">{name}</span>
+                                                    <span className="legend-count">{count}</span>
+                                                </button>
+                                            )}
+                                            {renaming !== color && (
+                                                <button type="button" className="icon-btn legend-edit" aria-label={'Rename ' + name} title="Name this colour (e.g. Work)"
+                                                    onClick={() => setRenaming(color)}><Pencil /></button>
+                                            )}
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        </section>
+                    )}
                     <section className="unsched" aria-labelledby="unsched-h">
                         <div className="unsched-head">
                             <h2 id="unsched-h">Unscheduled</h2>
@@ -1086,7 +1153,7 @@ export function Calendar() {
             )}
 
             {ghost && drag && (
-                <span className={`ev c-${colorFor(ghost.event_id)} drag-ghost`} style={{ left: drag.x - 12, top: drag.y - 10, width: drag.width }} aria-hidden="true">
+                <span className={`ev c-${eventColor(ghost)} drag-ghost`} style={{ left: drag.x - 12, top: drag.y - 10, width: drag.width }} aria-hidden="true">
                     <span className="ev-name">{ghost.title}</span> <span className="ev-time">{fmtShortTime(ghost.start)}</span>
                 </span>
             )}

@@ -59,4 +59,6 @@ export {
     MousePointerClick,
     Move,
     MoveVertical,
+    Palette,
+    Pencil,
 } from 'lucide-react';

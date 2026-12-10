@@ -8,7 +8,7 @@ import { PriorityPill, SkeletonRows, TodoMark } from '../components/Bits';
 import { useUser } from '../context/AuthContext';
 import { useUi } from '../context/UiContext';
 import { api, qs } from '../lib/api';
-import { colorFor, dayKey, dayLabel, fmtDay, fmtRelative, fmtTime } from '../lib/format';
+import { colorFor, dayKey, eventColor, dayLabel, fmtDay, fmtRelative, fmtTime } from '../lib/format';
 import { useShortcuts } from '../lib/shortcuts';
 import type { CalendarWindow, Item, Note, Occurrence, Page, Todo } from '../lib/types';
 import { useDocumentTitle } from '../lib/useDocumentTitle';
@@ -202,7 +202,7 @@ function Today({ now, events, todos, completing, onComplete }: TodayProps) {
                 {later.map((item) => item.type === 'event' ? (
                     <li key={'e' + item.event.event_id + item.event.start}>
                         <Link to={'/calendar?date=' + dayKey(new Date(item.when))} className="check-item today-event">
-                            <span className={'dot c-' + colorFor(item.event.event_id)} />
+                            <span className={'dot c-' + eventColor(item.event)} />
                             <span className="check-title">{item.event.title}{item.event.is_recurring && <> <span className="muted">↻</span></>}</span>
                             <span className="due">{fmtTime(item.event.start)}</span>
                         </Link>
@@ -288,7 +288,7 @@ function Agenda({ now, calendar, todos }: { now: number; calendar: CalendarWindo
                         {list.map((item) => item.type === 'event' ? (
                             <li key={'e' + item.event.event_id + item.event.start}>
                                 <Link to={`/calendar?date=${key}`} className="agenda-item">
-                                    <span className={'dot c-' + colorFor(item.event.event_id)} />
+                                    <span className={'dot c-' + eventColor(item.event)} />
                                     <span className="agenda-time">{fmtTime(item.event.start)}</span>
                                     <span className="agenda-title">{item.event.title}{item.event.is_recurring && <> <span className="muted" title="Repeats">↻</span></>}</span>
                                     {clashKeys.has(item.event.event_id + '|' + item.event.start) && <span className="pill p-high" title="Overlaps another event">Clash</span>}
