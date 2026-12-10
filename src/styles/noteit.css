@@ -1114,6 +1114,16 @@ dialog::backdrop { background: rgba(15, 15, 15, .25); }
 .week-ev:hover { filter: brightness(.97); z-index: 2; box-shadow: inset 3px 0 0 var(--c-solid), 0 2px 6px rgba(15, 15, 15, .12); }
 .week-ev.clash { box-shadow: inset 3px 0 0 var(--danger), 0 0 0 1px rgba(224, 62, 62, .45); }
 
+/* week view: the time range being dragged out for a new event */
+.week-select {
+    position: absolute; left: 2px; right: 2px; z-index: 6; pointer-events: none; border-radius: 6px; overflow: hidden;
+    padding: .22rem .4rem; display: flex; flex-direction: column; font-size: .74rem; line-height: 1.3;
+    background: var(--primary); color: #fff; box-shadow: 0 4px 12px rgba(35, 131, 226, .35);
+}
+.week-select strong { font-weight: 600; }
+.week-select span { opacity: .9; font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (min-width: 701px) { .week-col { touch-action: none; } }
+
 /* to-dos without a date (side panel), dragged onto the calendar */
 .unsched { display: flex; flex-direction: column; min-height: 0; }
 .unsched-head { display: flex; align-items: center; gap: .45rem; padding: 0 .35rem .3rem; }

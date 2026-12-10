@@ -4,6 +4,7 @@
  * Drag an event to move it (month: to another day; week: to another day and time) or drag its bottom edge in
  * week view to change its length; a recurring event moves as a whole series, and Undo puts it back.
  * Drag a to-do (from the Unscheduled list or the calendar) onto a day, or a time in week view, to set its due date.
+ * In week view, drag down an empty column to start a new event over that time range.
  * URL: ?date=2026-12-04 opens that date, ?event=<id> opens an event, ?new=1 starts a new one.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
@@ -165,12 +166,17 @@ export function Calendar() {
     const [todoDrag, setTodoDrag] = useState<Todo | null>(null);            // shown while a to-do is dragged
     const [todoOver, setTodoOver] = useState<{ day: string; minutes?: number } | null>(null);
     const draggedTodo = useRef<Todo | null>(null);
+    // week view: dragging over empty time to start an event there
+    const [select, setSelect] = useState<{ day: string; from: number; to: number; live: boolean } | null>(null);
+    const selectStart = useRef<{ day: string; col: HTMLElement; at: number; y: number; moving: boolean; from: number; to: number } | null>(null);
     const [, setTick] = useState(0);
 
     const dragStart = useRef<DragStart | null>(null);
     const weekScroll = useRef<HTMLDivElement>(null);
     const agendaRef = useRef<HTMLDivElement>(null);
     const scrolledWeek = useRef(false);
+
+    if (select && !select.live && !draft) setSelect(null);
 
     const { from, to } = rangeFor(view, focus);
     const fromIso = from.toISOString();
@@ -357,7 +363,34 @@ export function Calendar() {
             return Math.max(0, Math.min(24 * 60 - SNAP_MIN, Math.round((y / HOUR_PX) * 60 / SNAP_MIN) * SNAP_MIN));
         };
 
+        // week view: pressing on empty time (the column itself, not an event) may become a drag that marks out a new event
+        const onDown = (event: PointerEvent) => {
+            const col = event.target as HTMLElement;
+            if (event.button !== 0 || !col.matches?.('.week-col[data-col]') || window.matchMedia('(max-width: 700px)').matches) return;
+            const y = event.clientY - col.getBoundingClientRect().top;
+            const at = Math.min(24 * 60 - SNAP_MIN, Math.floor((y / HOUR_PX) * 60 / SNAP_MIN) * SNAP_MIN);
+            selectStart.current = { day: col.dataset.col!, col, at, y: event.clientY, moving: false, from: at, to: at + SNAP_MIN };
+        };
+
         const onMove = (event: PointerEvent) => {
+            const sel = selectStart.current;
+            if (sel) {
+                if (!sel.moving) {
+                    if (Math.abs(event.clientY - sel.y) < 5) return;
+                    sel.moving = true;
+                    document.body.classList.add('cal-dragging');
+                }
+                event.preventDefault();
+                const y = event.clientY - sel.col.getBoundingClientRect().top;
+                const at = Math.max(0, Math.min(24 * 60, Math.round((y / HOUR_PX) * 60 / SNAP_MIN) * SNAP_MIN));
+                // at least one step long, whichever way the pointer went
+                const from = Math.min(sel.at, at);
+                const to = Math.max(at, sel.at + SNAP_MIN, from + SNAP_MIN);
+                sel.from = Math.min(from, 24 * 60 - SNAP_MIN);
+                sel.to = Math.min(to, 24 * 60);
+                setSelect({ day: sel.day, from: sel.from, to: sel.to, live: true });
+                return;
+            }
             const d = dragStart.current;
             if (!d) return;
             if (!d.moving) {
@@ -389,16 +422,46 @@ export function Calendar() {
             setDrag({ key, x: event.clientX, y: event.clientY, width: d.width, day: col.dataset.col!, minutes: minutesAt(col, event.clientY - d.grabOffset + 4) });
         };
 
-        const onUp = () => latest.current.finish(false);
+        const endSelect = (cancel: boolean) => {
+            const sel = selectStart.current;
+            selectStart.current = null;
+            document.body.classList.remove('cal-dragging');
+            if (!sel?.moving) return; // a plain click: the column's click handler adds a one-hour event
+            swallowNextClick();
+            if (cancel) {
+                setSelect(null);
+                return;
+            }
+            const start = parseDayKey(sel.day)!;
+            const end = parseDayKey(sel.day)!;
+            start.setMinutes(sel.from);
+            end.setMinutes(sel.to);
+            setSelect({ day: sel.day, from: sel.from, to: sel.to, live: false }); // stays until the dialog closes
+            setDraft({ event: null, start, end });
+        };
+        // a drag cancelled with Escape: the button is still down, and letting go must not count as a click
+        let cancelledDrag = false;
+        const onUp = () => {
+            if (cancelledDrag) {
+                cancelledDrag = false;
+                swallowNextClick();
+            }
+            if (selectStart.current) endSelect(false);
+            else latest.current.finish(false);
+        };
         const onKey = (event: KeyboardEvent) => {
-            if (event.key === 'Escape' && dragStart.current?.moving) latest.current.finish(true);
+            if (event.key !== 'Escape') return;
+            if (selectStart.current?.moving) { cancelledDrag = true; endSelect(true); }
+            else if (dragStart.current?.moving) { cancelledDrag = true; latest.current.finish(true); }
         };
 
+        document.addEventListener('pointerdown', onDown);
         document.addEventListener('pointermove', onMove);
         document.addEventListener('pointerup', onUp);
         document.addEventListener('pointercancel', onUp);
         document.addEventListener('keydown', onKey);
         return () => {
+            document.removeEventListener('pointerdown', onDown);
             document.removeEventListener('pointermove', onMove);
             document.removeEventListener('pointerup', onUp);
             document.removeEventListener('pointercancel', onUp);
@@ -739,6 +802,12 @@ export function Calendar() {
                                             label: clock(drag!.minutes!) + ' – ' + clock(drag!.minutes! + length), interactive: false,
                                         });
                                     })()}
+                                    {select?.day === key && (
+                                        <div className="week-select" style={{ top: (select.from / 60) * HOUR_PX, height: ((select.to - select.from) / 60) * HOUR_PX - 2 }} aria-hidden="true">
+                                            <strong>(No title)</strong>
+                                            <span>{clock(select.from)} – {clock(select.to)}</span>
+                                        </div>
+                                    )}
                                     {todoDrag && todoOver?.day === key && todoOver.minutes !== undefined && (
                                         <div className="todo-drop" style={{ top: (todoOver.minutes / 60) * HOUR_PX }} aria-hidden="true">
                                             <TodoMark /> <strong>{clock(todoOver.minutes)}</strong> {todoDrag.title}
@@ -914,7 +983,7 @@ export function Calendar() {
 
             {!tipSeen && (
                 <p className="cal-hint muted small">
-                    Tip: click a day or a time slot to add an event, drag an event to move it; <TodoMark /> is a to-do due that day (drag it to change the day).
+                    Tip: click a day or a time slot to add an event (in week view, drag over the hours you want), drag an event to move it; <TodoMark /> is a to-do due that day (drag it to change the day).
                     Press <kbd className="kbd">?</kbd> to see this again.{' '}
                     <button type="button" className="link-btn" onClick={dismissTip}>Got it</button>
                 </p>
