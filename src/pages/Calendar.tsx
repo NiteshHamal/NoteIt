@@ -898,16 +898,13 @@ export function Calendar() {
     }
 
     const conflicts = data.conflicts;
-    const busyDays = new Set(Object.keys(byDay));
     const ghost = view === 'month' && drag ? data.events.find((o) => occKey(o) === drag.key) : undefined;
 
     return (
-        <div className="cal-shell">
-            <aside className="cal-side" aria-label="Calendar navigation">
-                <button type="button" className="btn primary cal-create" onClick={newEvent}><Plus /> New event</button>
-                <MiniMonth focus={focus} view={view} todayKey={todayKey} busy={busyDays}
-                    onPick={(date) => { setFocus(date); setHighlight(dayKey(date)); }} />
-                {view !== 'agenda' && (
+        <div className={'cal-shell' + (view === 'agenda' ? ' no-side' : '')}>
+            {view !== 'agenda' && ( // the list view has no drop targets, so it gets the full width
+                <aside className="cal-side" aria-label="To-dos to schedule">
+                    <button type="button" className="btn primary cal-create" onClick={newEvent}><Plus /> New event</button>
                     <section className="unsched" aria-labelledby="unsched-h">
                         <div className="unsched-head">
                             <h2 id="unsched-h">Unscheduled</h2>
@@ -932,8 +929,8 @@ export function Calendar() {
                             </>
                         )}
                     </section>
-                )}
-            </aside>
+                </aside>
+            )}
 
             <section className="cal-main">
             <header className="cal-top">
@@ -1025,49 +1022,6 @@ export function Calendar() {
                     </Popover>
                 );
             })()}
-        </div>
-    );
-}
-
-/** The small month in the calendar sidebar: jump to a day; dots mark days with something on. */
-function MiniMonth({ focus, view, todayKey, busy, onPick }: {
-    focus: Date; view: View; todayKey: string; busy: Set<string>; onPick: (date: Date) => void;
-}) {
-    const [shown, setShown] = useState(() => new Date(focus.getFullYear(), focus.getMonth(), 1));
-    // follow the big calendar when it moves to another month
-    const focusMonth = focus.getFullYear() * 12 + focus.getMonth();
-    const [lastFocusMonth, setLastFocusMonth] = useState(focusMonth);
-    if (focusMonth !== lastFocusMonth) {
-        setLastFocusMonth(focusMonth);
-        setShown(new Date(focus.getFullYear(), focus.getMonth(), 1));
-    }
-    const start = weekStart(shown);
-    const selectedWeek = dayKey(weekStart(focus));
-    // in week view the shown week is shaded; month and list views only mark the focused day
-    const isSelected = (date: Date) => view === 'week' && dayKey(weekStart(date)) === selectedWeek;
-
-    return (
-        <div className="mini-month">
-            <div className="mini-head">
-                <span className="mini-title">{shown.toLocaleDateString([], { month: 'long', year: 'numeric' })}</span>
-                <button type="button" className="icon-btn" aria-label="Previous month" onClick={() => setShown(new Date(shown.getFullYear(), shown.getMonth() - 1, 1))}><ChevronLeft /></button>
-                <button type="button" className="icon-btn" aria-label="Next month" onClick={() => setShown(new Date(shown.getFullYear(), shown.getMonth() + 1, 1))}><ChevronRight /></button>
-            </div>
-            <div className="mini-grid" role="group" aria-label={shown.toLocaleDateString([], { month: 'long', year: 'numeric' })}>
-                {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => <span key={i} className="mini-wd" aria-hidden="true">{d}</span>)}
-                {[...Array(42)].map((_, i) => {
-                    const date = addDays(start, i);
-                    const key = dayKey(date);
-                    const classes = ['mini-day', date.getMonth() !== shown.getMonth() && 'other', key === todayKey && 'today',
-                        isSelected(date) && 'selected', key === dayKey(focus) && 'focus', busy.has(key) && 'busy'].filter(Boolean).join(' ');
-                    return (
-                        <button key={key} type="button" className={classes} aria-label={date.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}
-                            aria-current={key === todayKey ? 'date' : undefined} onClick={() => onPick(date)}>
-                            {date.getDate()}
-                        </button>
-                    );
-                })}
-            </div>
         </div>
     );
 }

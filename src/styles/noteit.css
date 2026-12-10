@@ -881,7 +881,7 @@ dialog::backdrop { background: rgba(15, 15, 15, .25); }
 .cal-shell { flex: 1; display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 1.4rem; min-height: 0; }
 .cal-main { display: flex; flex-direction: column; min-width: 0; }
 
-/* left rail: create button + small month */
+/* left rail: create button + to-dos without a date */
 .cal-side { display: flex; flex-direction: column; gap: 1.2rem; padding-top: .15rem; position: sticky; top: 1rem; align-self: start; }
 .cal-create {
     display: inline-flex; align-items: center; justify-content: center; gap: .45rem; height: 40px; border-radius: 10px;
@@ -889,32 +889,13 @@ dialog::backdrop { background: rgba(15, 15, 15, .25); }
 }
 .cal-create .lucide { width: 1.05rem; height: 1.05rem; }
 .cal-new-top { display: none; align-items: center; gap: .3rem; }
+.cal-shell.no-side { grid-template-columns: minmax(0, 1fr); }
+.cal-shell.no-side .cal-new-top { display: inline-flex; }
 @media (max-width: 1100px) {
     .cal-shell { grid-template-columns: minmax(0, 1fr); }
     .cal-side { display: none; }
     .cal-new-top { display: inline-flex; }
 }
-
-.mini-month { user-select: none; }
-.mini-head { display: flex; align-items: center; gap: .1rem; padding: 0 .1rem .45rem .35rem; }
-.mini-title { flex: 1; font-size: .86rem; font-weight: 600; }
-.mini-head .icon-btn { min-width: 26px; height: 26px; border-radius: 50%; padding: 0; }
-.mini-grid { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 2px; text-align: center; }
-.mini-wd { font-size: .66rem; font-weight: 600; color: var(--faint); padding-bottom: .3rem; }
-.mini-day {
-    position: relative; border: 0; background: transparent; font: inherit; font-size: .74rem; color: var(--text); cursor: pointer;
-    width: 28px; height: 28px; margin: 0 auto; border-radius: 50%; font-variant-numeric: tabular-nums; padding: 0;
-}
-.mini-day:hover { background: var(--hover); }
-.mini-day.other { color: var(--faint); }
-.mini-day.selected { background: var(--primary-soft); border-radius: 6px; width: 100%; }
-.mini-day.focus { font-weight: 700; color: var(--link); }
-.mini-day.today { background: var(--primary); color: #fff; font-weight: 600; border-radius: 50%; width: 28px; }
-.mini-day.busy::after {
-    content: ""; position: absolute; left: 50%; bottom: 3px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--primary);
-}
-.mini-day.today.busy::after { background: #fff; }
-.mini-day.other.busy::after { opacity: .4; }
 
 /* toolbar */
 .cal-top { display: flex; align-items: center; justify-content: space-between; gap: .8rem 1rem; flex-wrap: wrap; margin-bottom: .85rem; min-height: 40px; }
@@ -1130,7 +1111,7 @@ dialog::backdrop { background: rgba(15, 15, 15, .25); }
 .unsched-head h2 { margin: 0; font-size: .78rem; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
 .unsched-head .count { font-size: .7rem; font-weight: 600; color: var(--muted); background: var(--soft); border-radius: 999px; padding: 0 .45rem; line-height: 1.6; }
 .unsched-tip, .unsched-empty { margin: 0 .35rem .5rem; font-size: .76rem; line-height: 1.4; }
-.unsched-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; max-height: calc(100vh - 470px); min-height: 120px; overflow-y: auto; }
+.unsched-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; max-height: calc(100vh - 190px); min-height: 120px; overflow-y: auto; }
 .unsched-item {
     display: flex; align-items: center; gap: .45rem; padding: .42rem .55rem; border-radius: 8px; border: 1px solid var(--line);
     background: var(--panel); color: var(--text); text-decoration: none; font-size: .82rem; cursor: grab;
