@@ -205,6 +205,8 @@ export function Calendar() {
     const weekScroll = useRef<HTMLDivElement>(null);
     const agendaRef = useRef<HTMLDivElement>(null);
     const scrolledWeek = useRef(false);
+    const viewRef = useRef<HTMLDivElement>(null);
+    const [slideDir, setSlideDir] = useState(0); // -1 / 1: the last move went back / forward; 0: the view changed
 
     if (select && !select.live && !draft && !quick) setSelect(null);
 
@@ -312,18 +314,21 @@ export function Calendar() {
     // ---- navigation -----------------------------------------------------------------------
 
     function setView(next: View, date?: Date) {
+        setSlideDir(0);
         setViewState(next);
         localStorage.setItem(VIEW_KEY, next);
         if (date) setFocus(date);
     }
 
     function step(direction: number) {
+        setSlideDir(direction);
         setFocus((f) => (view === 'week' ? addDays(f, 7 * direction)
             : view === 'day' ? addDays(f, direction)
                 : new Date(f.getFullYear(), f.getMonth() + direction, 1)));
     }
 
     function goToday() {
+        setSlideDir(Math.sign(startOfDay(new Date()).getTime() - focus.getTime()));
         setFocus(startOfDay(new Date()));
         setHighlight(null);
         if (dateParam) setParams((p) => { p.delete('date'); return p; }, { replace: true });
@@ -702,6 +707,23 @@ export function Calendar() {
     useEffect(() => {
         latest.current = { view, finish: finishDrag };
     });
+
+    // ---- transitions: paging slides in from the side it came from; another view fades in ----------
+
+    const shown = view + '|' + fromIso;
+    const lastShown = useRef(shown);
+    useLayoutEffect(() => {
+        const el = viewRef.current;
+        if (lastShown.current === shown || !el) return;
+        lastShown.current = shown;
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !el.animate) return;
+        const dir = slideDir;
+        el.animate(
+            dir ? [{ opacity: 0.35, transform: `translateX(${dir * 28}px)` }, { opacity: 1, transform: 'none' }]
+                : [{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }],
+            { duration: dir ? 240 : 200, easing: 'cubic-bezier(.2, .7, .3, 1)' },
+        );
+    }, [shown, slideDir]);
 
     // ---- scrolling ------------------------------------------------------------------------
 
@@ -1188,12 +1210,14 @@ export function Calendar() {
 
             {error && <p className="error">{error}</p>}
 
-            {view === 'month' ? renderMonth() : view === 'week' || view === 'day' ? renderWeek() : (
-                <div className="cal-listwrap">
-                    {renderAgenda()}
-                    {wide && renderListDetail()}
-                </div>
-            )}
+            <div ref={viewRef} className="cal-view">
+                {view === 'month' ? renderMonth() : view === 'week' || view === 'day' ? renderWeek() : (
+                    <div className="cal-listwrap">
+                        {renderAgenda()}
+                        {wide && renderListDetail()}
+                    </div>
+                )}
+            </div>
 
             {helpAnchor && (
                 <Popover anchor={helpAnchor} align="right" className="help-pop" role="dialog" onClose={() => setHelpAnchor(null)}>
