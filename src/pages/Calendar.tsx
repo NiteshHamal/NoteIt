@@ -34,7 +34,10 @@ const COLOR_NAMES_KEY = 'noteit.calColorNames';
 function readJson<T>(key: string, fallback: T): T {
     try { return JSON.parse(localStorage.getItem(key) ?? '') as T; } catch { return fallback; }
 }
-const VIEWS = ['month', 'week', 'agenda'] as const;
+const VIEWS = ['month', 'week', 'day', 'agenda'] as const;
+const VIEW_LABEL: Record<View, string> = { month: 'Month', week: 'Week', day: 'Day', agenda: 'List' };
+/** What one step of ‹ › moves by, for labels. */
+const PERIOD: Record<View, string> = { month: 'month', week: 'week', day: 'day', agenda: 'month' };
 type View = typeof VIEWS[number];
 
 const EMPTY: CalendarWindow = { events: [], todos: [], conflicts: [] };
@@ -49,6 +52,10 @@ const occKey = (o: Occurrence) => o.event_id + '|' + o.start;
 const ms = (iso: string) => new Date(iso).getTime();
 
 function rangeFor(view: View, focus: Date): { from: Date; to: Date } {
+    if (view === 'day') {
+        const from = startOfDay(focus);
+        return { from, to: addDays(from, 1) };
+    }
     if (view === 'week') {
         const from = weekStart(focus);
         return { from, to: addDays(from, 7) };
@@ -311,7 +318,9 @@ export function Calendar() {
     }
 
     function step(direction: number) {
-        setFocus((f) => (view === 'week' ? addDays(f, 7 * direction) : new Date(f.getFullYear(), f.getMonth() + direction, 1)));
+        setFocus((f) => (view === 'week' ? addDays(f, 7 * direction)
+            : view === 'day' ? addDays(f, direction)
+                : new Date(f.getFullYear(), f.getMonth() + direction, 1)));
     }
 
     function goToday() {
@@ -345,7 +354,7 @@ export function Calendar() {
 
     function newEvent() {
         const today = startOfDay(new Date());
-        const inView = view === 'week'
+        const inView = view === 'day' ? dayKey(focus) === dayKey(today) : view === 'week'
             ? dayKey(weekStart(focus)) === dayKey(weekStart(today))
             : focus.getMonth() === today.getMonth() && focus.getFullYear() === today.getFullYear();
         newEventAt(inView ? today : (view === 'week' ? weekStart(focus) : focus), Math.min(new Date().getHours() + 1, 23));
@@ -379,10 +388,13 @@ export function Calendar() {
     useShortcuts([
         { keys: 'n', label: 'New event', run: newEvent, group: 'Calendar' },
         { keys: 't', label: 'Go to today', run: goToday, group: 'Calendar' },
-        { keys: 'ArrowLeft', label: 'Previous month / week', run: () => step(-1), group: 'Calendar' },
-        { keys: 'ArrowRight', label: 'Next month / week', run: () => step(1), group: 'Calendar' },
+        { keys: 'ArrowLeft', label: 'Previous month / week / day', run: () => step(-1), group: 'Calendar' },
+        { keys: 'ArrowRight', label: 'Next month / week / day', run: () => step(1), group: 'Calendar' },
+        { keys: 'k', label: 'Previous (like ←)', run: () => step(-1), group: 'Calendar' },
+        { keys: 'j', label: 'Next (like →)', run: () => step(1), group: 'Calendar' },
         { keys: 'm', label: 'Month view', run: () => setView('month'), group: 'Calendar' },
         { keys: 'w', label: 'Week view', run: () => setView('week'), group: 'Calendar' },
+        { keys: 'd', label: 'Day view', run: () => setView('day'), group: 'Calendar' },
         { keys: 'l', label: 'List view', run: () => setView('agenda'), group: 'Calendar' },
         { keys: 'r', label: 'Show / hide repeating events', run: toggleRepeats, group: 'Calendar' },
         { keys: 'Escape', label: 'Cancel a drag', run: null, group: 'Calendar' },
@@ -435,7 +447,7 @@ export function Calendar() {
             resize: !!(event.target as HTMLElement).closest('.resize'),
             x: event.clientX,
             y: event.clientY,
-            grabOffset: view === 'week' ? event.clientY - chip.getBoundingClientRect().top : 0,
+            grabOffset: view !== 'month' ? event.clientY - chip.getBoundingClientRect().top : 0,
             width: chip.offsetWidth,
             moving: false,
         };
@@ -694,7 +706,7 @@ export function Calendar() {
     // ---- scrolling ------------------------------------------------------------------------
 
     useLayoutEffect(() => {
-        if (view !== 'week') { scrolledWeek.current = false; return; }
+        if (view !== 'week' && view !== 'day') { scrolledWeek.current = false; return; }
         if (!scrolledWeek.current && weekScroll.current) {
             weekScroll.current.scrollTop = 7.5 * HOUR_PX; // start the day at 07:30
             scrolledWeek.current = true;
@@ -714,7 +726,9 @@ export function Calendar() {
     // ---- render ---------------------------------------------------------------------------
 
     const todayKey = dayKey(new Date());
-    const title = view === 'week' ? (() => {
+    const title = view === 'day' ? (
+        <><strong>{focus.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}</strong> {focus.getFullYear()}</>
+    ) : view === 'week' ? (() => {
         const start = weekStart(focus);
         const end = addDays(start, 6);
         const same = start.getMonth() === end.getMonth();
@@ -807,13 +821,13 @@ export function Calendar() {
     }
 
     function renderWeek() {
-        const start = weekStart(focus);
-        const days = [...Array(7)].map((_, i) => addDays(start, i));
+        // week: Monday to Sunday; day: just the focused day
+        const days = view === 'day' ? [startOfDay(focus)] : [...Array(7)].map((_, i) => addDays(weekStart(focus), i));
         const now = new Date(nowMs);
         const dragged = drag ? data.events.find((o) => occKey(o) === drag.key) : undefined;
 
         return (
-            <div className="cal-week">
+            <div className={'cal-week' + (days.length === 1 ? ' one-day' : '')} style={{ '--cols': days.length } as CSSProperties}>
                 <div className="week-head">
                     <span className="gutter" />
                     {days.map((d) => {
@@ -1101,7 +1115,7 @@ export function Calendar() {
                             <p className="muted small unsched-empty">Every open to-do has a due date.</p>
                         ) : (
                             <>
-                                <p className="muted small unsched-tip">Drag a to-do onto a day{view === 'week' ? ' or a time' : ''} to give it a due date.</p>
+                                <p className="muted small unsched-tip">Drag a to-do onto a day{view !== 'month' ? ' or a time' : ''} to give it a due date.</p>
                                 <ul className="unsched-list">
                                     {unscheduled.map((t) => (
                                         <li key={t.id}>
@@ -1119,13 +1133,13 @@ export function Calendar() {
                 </aside>
             )}
 
-            <section className="cal-main">
+            <section className={'cal-main' + (view === 'week' || view === 'day' ? ' timegrid' : '')}>
             <header className="cal-top">
                 <div className="cal-nav">
                     <button type="button" className="btn small" onClick={goToday}>Today</button>
                     <div className="cal-arrows">
-                        <button type="button" className="icon-btn" aria-label={view === 'week' ? 'Previous week' : 'Previous month'} onClick={() => step(-1)}><ChevronLeft /></button>
-                        <button type="button" className="icon-btn" aria-label={view === 'week' ? 'Next week' : 'Next month'} onClick={() => step(1)}><ChevronRight /></button>
+                        <button type="button" className="icon-btn" aria-label={'Previous ' + PERIOD[view]} onClick={() => step(-1)}><ChevronLeft /></button>
+                        <button type="button" className="icon-btn" aria-label={'Next ' + PERIOD[view]} onClick={() => step(1)}><ChevronRight /></button>
                     </div>
                     <h1 className="cal-title">{title}</h1>
                     {conflicts.length > 0 && (
@@ -1137,7 +1151,7 @@ export function Calendar() {
                 </div>
                 {clashAnchor && conflicts.length > 0 && (
                     <Popover anchor={clashAnchor} className="clash-pop" onClose={() => setClashAnchor(null)}>
-                        <div className="menu-title">Overlapping events this {view === 'week' ? 'week' : 'month'}</div>
+                        <div className="menu-title">Overlapping events this {PERIOD[view]}</div>
                         {conflicts.map((c) => (
                             <button key={occKey(c.first) + occKey(c.second)} type="button" onClick={() => { setClashAnchor(null); editEvent(c.first.event_id); }}>
                                 <span className="clash-item">
@@ -1159,7 +1173,7 @@ export function Calendar() {
                         {VIEWS.map((v) => (
                             <button key={v} type="button" className={'seg-btn' + (view === v ? ' active' : '')} aria-pressed={view === v}
                                 onClick={() => v !== view && setView(v)}>
-                                {{ month: 'Month', week: 'Week', agenda: 'List' }[v]}
+                                {VIEW_LABEL[v]}
                             </button>
                         ))}
                     </div>
@@ -1174,7 +1188,7 @@ export function Calendar() {
 
             {error && <p className="error">{error}</p>}
 
-            {view === 'month' ? renderMonth() : view === 'week' ? renderWeek() : (
+            {view === 'month' ? renderMonth() : view === 'week' || view === 'day' ? renderWeek() : (
                 <div className="cal-listwrap">
                     {renderAgenda()}
                     {wide && renderListDetail()}
