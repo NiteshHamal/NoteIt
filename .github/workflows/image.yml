@@ -25,4 +25,4 @@ jobs:
         with:
           context: .
           push: true
-          tags: ghcr.io/niteshhamal/noteit-web:${{ github.sha }}
+          tags: ghcr.io/niteshhamal/noteit-client:${{ github.sha }}
