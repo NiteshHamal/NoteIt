@@ -1,0 +1,37 @@
+{
+	admin off
+	# Unprivileged ports: the Kubernetes Service maps 80 and 443 to these
+	http_port 8080
+	https_port 8443
+}
+
+# Health check for the Kubernetes probes
+http://:8081 {
+	respond /healthz 200
+}
+
+# SITE_ADDRESS is the public host name. Caddy requests a Let's Encrypt certificate for it.
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	# Same origin for the browser, so Sanctum's session cookie works
+	@api path /api/* /sanctum/*
+	handle @api {
+		reverse_proxy {$API_UPSTREAM}
+	}
+
+	# Vite puts a content hash in these file names, so they can be cached for good
+	handle /assets/* {
+		root * {$WEB_ROOT:/srv}
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	# Everything else is the React app; unknown paths are React routes
+	handle {
+		root * {$WEB_ROOT:/srv}
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}
